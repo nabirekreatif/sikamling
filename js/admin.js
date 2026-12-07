@@ -16,6 +16,7 @@
     { id: 'anggota', label: 'Anggota', ikon: 'people', ket: 'Petugas, koordinator, warga' },
     { id: 'kelompok', label: 'Regu & Pola', ikon: 'group', ket: 'Regu ronda & pola mingguan' },
     { id: 'jadwal', label: 'Jadwal & Absensi', ikon: 'calendar', ket: 'Kehadiran per shift', fitur: 'jadwal' },
+    { id: 'berhalangan', label: 'Berhalangan & Joki', ikon: 'hand', ket: 'Perwakilan, denda, joki, konsumsi', fitur: 'berhalangan' },
     { id: 'tukar', label: 'Tukar Jadwal', ikon: 'swap', ket: 'Setujui permintaan', fitur: 'tukar' },
     { id: 'laporan', label: 'Laporan Kejadian', ikon: 'report', ket: 'Tugaskan & tindak lanjut', fitur: 'lapor' },
     { id: 'sos', label: 'Riwayat SOS', ikon: 'emergency', ket: 'Alarm darurat', fitur: 'sos' },
@@ -32,7 +33,7 @@
   const menuBoleh = () => MENU.filter((m) => (!m.fitur || App.fitur(m.fitur)) && (!m.level || App.auth.level() >= m.level));
   const lencanaMenu = (id) => {
     const d = App.state.denyut || {};
-    const n = { laporan: d.laporanBaru, tukar: d.tukarMenunggu, anggota: d.wargaMenunggu, sos: (d.sos || []).filter((s) => s.status === 'Aktif').length }[id];
+    const n = { laporan: d.laporanBaru, tukar: d.tukarMenunggu, anggota: d.wargaMenunggu, berhalangan: d.berhalanganMenunggu, sos: (d.sos || []).filter((s) => s.status === 'Aktif').length }[id];
     return n ? `<span class="hitung">${n}</span>` : '';
   };
 
@@ -150,6 +151,7 @@
       const sosAktif = (d.sos || []).filter((x) => x.status === 'Aktif').length;
       const tukar = (d.tukar || []).filter((t) => t.status === 'Menunggu Koordinator').length;
       const menunggu = (d.users || []).filter((x) => x.status === 'Menunggu').length;
+      const bhTunggu = (d.berhalangan || []).filter((b) => b.status === 'Menunggu Bayar' || b.status === 'Menunggu').length;
       let saldo = 0; (d.kas || []).forEach((k) => { saldo += (k.tipe === 'Keluar' ? -1 : 1) * (Number(k.jumlah) || 0); });
       const bulan = hariIni.slice(0, 7);
       const wargaAktif = (d.warga || []).filter((w) => w.status !== 'Nonaktif');
@@ -167,7 +169,7 @@
           <div class="kpi-grid">
             ${kpi(`${s.piketHadir || 0}/${s.piketTotal || 0}`, 'Petugas sedang piket', false, '#/admin/jadwal')}
             ${kpi(laporanBaru, 'Laporan baru (perlu ditugaskan)', laporanBaru > 0, '#/admin/laporan')}
-            ${kpi(tukar + menunggu, 'Menunggu persetujuan', tukar + menunggu > 0, tukar ? '#/admin/tukar' : '#/admin/anggota?f=Menunggu')}
+            ${kpi(tukar + menunggu + bhTunggu, 'Menunggu persetujuan', tukar + menunggu + bhTunggu > 0, bhTunggu ? '#/admin/berhalangan' : tukar ? '#/admin/tukar' : '#/admin/anggota?f=Menunggu')}
             ${kpi(petugas, 'Anggota keamanan aktif', false, '#/admin/anggota')}
             ${App.fitur('kas') ? kpi(u.rupiah(saldo), 'Saldo kas', false, '#/admin/kas') : ''}
             ${App.fitur('iuran') ? kpi(`${lunas}/${wargaAktif.length}`, 'Iuran lunas ' + u.BULAN_P[Number(bulan.slice(5)) - 1], false, '#/admin/iuran') : ''}
@@ -204,18 +206,19 @@
         if (f === 'koordinator' && x.peran !== 'koordinator' && x.peran !== 'superadmin') return false;
         if (f === 'warga' && x.peran !== 'warga') return false;
         if ((f === 'Menunggu' || f === 'Nonaktif') && x.status !== f) return false;
-        return cari(x.nama + ' ' + x.hp, q);
+        return cari(x.nama + ' ' + x.hp + ' ' + x.id, q);
       }).sort((a, b) => String(a.nama).localeCompare(String(b.nama)));
       const nMenunggu = (D().users || []).filter((x) => x.status === 'Menunggu').length;
       const peranTeks = { petugas: 'Petugas', koordinator: 'Koordinator', superadmin: 'Super Admin', warga: 'Warga' };
       return ADM.kerangka({ judul: 'Anggota', aktif: 'anggota', nav: 'menu', kembali: '#/admin/menu',
         aksi: `<button class="btn btn-primer btn-kecil" data-act="tambahUser">${ico('add')} Tambah</button>`,
-        isi: `<div class="segmen">${[['semua', 'Semua'], ['petugas', 'Petugas'], ['koordinator', 'Koordinator'], ['warga', 'Warga'], ['Menunggu', 'Menunggu' + (nMenunggu ? ' (' + nMenunggu + ')' : '')], ['Nonaktif', 'Nonaktif']]
+        isi: `<div class="alat"><button class="btn btn-garis btn-kecil" data-act="imporAnggota">${ico('upload')} Impor daftar nama</button><a class="btn btn-garis btn-kecil" href="#/admin/kode">${ico('print')} Cetak kode masuk</a></div>
+          <div class="segmen">${[['semua', 'Semua'], ['petugas', 'Petugas'], ['koordinator', 'Koordinator'], ['warga', 'Warga'], ['Menunggu', 'Menunggu' + (nMenunggu ? ' (' + nMenunggu + ')' : '')], ['Nonaktif', 'Nonaktif']]
             .map((x) => `<button class="${f === x[0] ? 'aktif' : ''}" data-act="filterAdm" data-hal="anggota" data-k="f" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
           <input class="input" type="search" placeholder="Cari nama atau HP…" value="${esc(q)}" data-cari="anggota" aria-label="Cari anggota">
           <p class="muted kecil">${users.length} orang · akun baru memakai password awal 12345</p>
           <div class="daftar">${users.map((x) => `<button class="baris" data-act="editUser" data-id="${esc(x.id)}">${u.ava(x)}<div class="tengah"><div class="judul">${esc(x.nama)}</div>
-            <div class="sub">${esc(peranTeks[x.peran] || x.peran)}${x.kelompok_id ? ' · ' + esc(kel(x.kelompok_id)) : ''}${x.hp ? ' · ' + esc(x.hp) : ''}</div></div>
+            <div class="sub"><b class="mono">${esc(x.id)}</b> · ${esc(peranTeks[x.peran] || x.peran)}${x.kelompok_id ? ' · ' + esc(kel(x.kelompok_id)) : ''}${x.hp ? ' · ' + esc(x.hp) : ''}</div></div>
             ${x.status === 'Menunggu' ? `<span class="btn btn-kecil btn-sukses" data-act="verifikasi" data-id="${esc(x.id)}">Verifikasi</span>` : x.status !== 'Aktif' ? u.lencanaStatus(x.status) : ''}</button>`).join('') || u.kosong('Tidak ada anggota yang cocok.', 'people')}</div>` });
     },
     setelah(el) { ADM.pasangCari(el); }
@@ -257,7 +260,7 @@
     const c = { Hadir: 0, Terlambat: 0, Izin: 0, Alpa: 0 }; riw.forEach((j) => { const p = j.petugas.find((x) => x.id === row.id); if (c[p.status] !== undefined) c[p.status]++; });
     ADM.edit({
       nama: 'anggota', tabel: 'Users', row, fields: fieldUser(row), maksFoto: 600,
-      atas: (row.peran === 'petugas' || row.peran === 'koordinator') ? `<div class="pita info">${ico('history')}<div>Riwayat piket 60 hari: hadir ${c.Hadir}, terlambat ${c.Terlambat}, izin ${c.Izin}, alpa ${c.Alpa}.</div></div>` : '',
+      atas: `<div class="pita sukses">${ico('key')}<div>Kode masuk: <b class="mono">${esc(row.id)}</b> (password awal 12345)</div></div>` + ((row.peran === 'petugas' || row.peran === 'koordinator') ? `<div class="pita info">${ico('history')}<div>Riwayat piket 60 hari: hadir ${c.Hadir}, terlambat ${c.Terlambat}, izin ${c.Izin}, alpa ${c.Alpa}.</div></div>` : ''),
       bawah: row.id !== me.id ? `<div class="alat"><button type="button" class="btn btn-garis btn-kecil" data-resetpw>${ico('key')} Reset password ke 12345</button>${row.hp ? `<a class="btn btn-garis btn-kecil" target="_blank" rel="noopener" href="${u.wa(row.hp)}">${ico('wa')} Chat WA</a>` : ''}</div>` : '',
       teksHapus: 'Akun ' + esc(row.nama) + ' akan dihapus. Riwayat absen & laporan tetap tersimpan. Pilih status Nonaktif bila hanya ingin menonaktifkan.',
       setelah(el2) {
@@ -291,7 +294,7 @@
           <section><div class="judul-bagian"><h2>Pola jadwal mingguan</h2><button class="btn btn-garis btn-kecil" data-act="tambahPola">${ico('add')} Pola</button></div>
             <p class="muted kecil">Jadwal harian dibuat otomatis 14 hari ke depan dari pola ini. Ubah per tanggal di menu Jadwal.</p>
             ${tabel(['Hari', 'Shift', 'Jam', 'Regu', ''], pola.map((p) => `<tr><td>${esc(p.hari)}</td><td>${esc(p.shift)}</td><td class="mono">${u.jamTeks(p.jam_mulai)}–${u.jamTeks(p.jam_selesai)}</td><td>${esc(kel(p.kelompok_id))}</td><td><button class="btn btn-kecil btn-hantu" data-act="editPola" data-id="${esc(p.id)}" aria-label="Ubah pola">${ico('edit')}</button></td></tr>`), 'Belum ada pola. Tambahkan pola, misalnya Senin · Shift Malam · 22:00–04:00 · Regu A.')}
-            <button class="btn btn-garis" data-act="buatJadwal">${ico('event')} Buat jadwal dari pola (rentang tanggal)</button></section>` });
+            <div class="alat"><button class="btn btn-garis" data-act="jamRonda">${ico('schedule')} Ubah jam ronda semua regu</button><button class="btn btn-garis" data-act="buatJadwal">${ico('event')} Buat jadwal dari pola</button></div></section>` });
     }
   };
   const fKel = () => [{ k: 'nama', label: 'Nama regu', wajib: true, ph: 'Contoh: Regu A' },
@@ -333,7 +336,7 @@
       const kartu = list.map((j) => {
         const rows = j.petugas.map((p) => {
           const a = (d.users || []).find((x) => x.id === p.id) || { nama: '?' };
-          return `<div class="baris" style="padding:10px">${u.ava(a, 'kecil')}<div class="tengah"><div class="judul kecil">${esc(a.nama)}</div><div class="sub">${p.masuk ? 'Masuk ' + u.jam(p.masuk) : '—'}${p.keluar ? ' · keluar ' + u.jam(p.keluar) : ''}${Number(p.terlambat) ? ' · telat ' + p.terlambat + 'm' : ''}${p.catatan ? ' · ' + esc(p.catatan) : ''}</div></div>
+          return `<div class="baris" style="padding:10px">${u.ava(a, 'kecil')}<div class="tengah"><div class="judul kecil">${esc(a.nama)}</div><div class="sub"><span class="mono">${esc(a.id || '')}</span> · ${p.masuk ? 'Masuk ' + u.jam(p.masuk) : '—'}${p.keluar ? ' · keluar ' + u.jam(p.keluar) : ''}${Number(p.terlambat) ? ' · telat ' + p.terlambat + 'm' : ''}${p.catatan ? ' · ' + esc(p.catatan) : ''}${p.ket ? '<br><b>' + esc(p.ket) + '</b>' : ''}</div></div>
             ${p.foto ? `<button class="btn btn-ikon btn-hantu" data-act="lihatFoto" data-url="${esc(p.foto)}" aria-label="Lihat foto absen">${ico('image')}</button>` : ''}
             <button class="badge-btn" data-act="ubahAbsen" data-j="${esc(j.id)}" data-u="${esc(p.id)}" style="background:none;border:0;padding:0;cursor:pointer" aria-label="Ubah status ${esc(a.nama)}">${u.lencanaStatus(p.status)}</button></div>`;
         }).join('');
@@ -361,9 +364,12 @@
     App.lembar.buka({
       judul: 'Status ' + a,
       isi: `<form class="form"><div class="pilihan-grid">${['Hadir', 'Terlambat', 'Izin', 'Alpa'].map((s, i) => `<label class="pilihan ${i === 2 ? 'aktif' : ''}"><input class="sr" type="radio" name="status" value="${s}" ${i === 2 ? 'checked' : ''}>${s}</label>`).join('')}</div>
-        <div class="field"><label for="uaC">Keterangan</label><input class="input" id="uaC" name="catatan" placeholder="Contoh: sakit, ada surat"></div></form>`,
+        <div class="field"><label for="uaC">Keterangan</label><input class="input" id="uaC" name="catatan" placeholder="Contoh: sakit, ada surat"></div>
+        ${App.fitur('berhalangan') ? `<button type="button" class="btn btn-garis" data-bh>${ico('hand')} Catat berhalangan (perwakilan/denda/joki/konsumsi)</button>` : ''}</form>`,
       kaki: '<button class="btn btn-garis" data-tutup>Batal</button><button class="btn btn-primer" data-ok>Simpan</button>',
       setelah(e2, lapis) {
+        const bh = e2.querySelector('[data-bh]');
+        if (bh) bh.onclick = () => { const j = (D().jadwal || []).find((x) => x.id === el.dataset.j); App.lembar.tutup(lapis); App.formBerhalangan({ jadwal: j, userId: el.dataset.u, namaAnggota: a, selesai: ADM.segar }); };
         $$('.pilihan input', e2).forEach((i) => i.onchange = () => $$('.pilihan', e2).forEach((p) => p.classList.toggle('aktif', p.querySelector('input').checked)));
         e2.querySelector('[data-ok]').onclick = (ev) => App.sibuk(ev.currentTarget, async () => {
           const d = App.bacaForm(e2.querySelector('form'));
@@ -574,7 +580,7 @@
 
   // ───────── KAS ─────────
   const fKas = () => [{ k: 'tanggal', label: 'Tanggal', type: 'date', wajib: true, bawaan: D().hariIni }, { k: 'tipe', label: 'Jenis', type: 'select', opsi: [['Masuk', 'Pemasukan'], ['Keluar', 'Pengeluaran']] },
-    { k: 'kategori', label: 'Kategori', type: 'select', opsi: ['Iuran', 'Donasi', 'Dana Bantuan', 'Operasional', 'Perlengkapan', 'Lainnya'] },
+    { k: 'kategori', label: 'Kategori', type: 'select', opsi: ['Iuran', 'Denda Ronda', 'Donasi', 'Dana Bantuan', 'Operasional', 'Perlengkapan', 'Lainnya'] },
     { k: 'jumlah', label: 'Jumlah (Rp)', type: 'number', wajib: true }, { k: 'keterangan', label: 'Keterangan', ph: 'Contoh: beli baterai senter' }, { k: 'bukti_url', label: 'Foto bukti / nota', type: 'foto' }];
   ADM.hal.kas = {
     render(r) {
@@ -627,7 +633,8 @@
           <div class="kpi-grid"><div class="kpi"><b class="num">${data.ronda.length}</b><span>Shift ronda</span></div><div class="kpi"><b class="num">${sumAbs.j ? Math.round(sumAbs.h * 100 / sumAbs.j) : 0}%</b><span>Kehadiran rata-rata</span></div>
             <div class="kpi"><b class="num">${data.kejadian.length}</b><span>Kejadian dilaporkan</span></div><div class="kpi"><b class="num">${u.rupiah(k.saldoAkhir)}</b><span>Saldo akhir</span></div></div>
           <section><h2 style="font-size:17px;margin-bottom:8px">1. Kegiatan ronda harian</h2>${tabel(['Tanggal', 'Regu', 'Shift', 'Petugas', 'Hadir', 'Telat', 'Izin', 'Alpa', 'Story'], data.ronda.map((x) => `<tr><td>${u.tgl(x.tanggal)}</td><td>${esc(x.kelompok)}</td><td>${esc(x.shift)}<br><span class="mono muted kecil">${esc(x.jam)}</span></td><td class="angka">${x.petugas}</td><td class="angka">${x.hadir}</td><td class="angka">${x.terlambat}</td><td class="angka">${x.izin}</td><td class="angka">${x.alpa}</td><td class="angka">${x.story}</td></tr>`))}</section>
-          <section><h2 style="font-size:17px;margin-bottom:8px">2. Rekap absensi anggota</h2>${tabel(['Nama', 'Regu', 'Jadwal', 'Hadir', 'Telat', 'Menit', 'Izin', 'Alpa', '%'], data.absensi.map((x) => `<tr><td>${esc(x.nama)}</td><td>${esc(x.kelompok)}</td><td class="angka">${x.jadwal}</td><td class="angka">${x.hadir}</td><td class="angka">${x.terlambat}</td><td class="angka">${x.menit_terlambat}</td><td class="angka">${x.izin}</td><td class="angka">${x.alpa}</td><td class="angka"><b>${x.persen}%</b></td></tr>`))}</section>
+          <section><h2 style="font-size:17px;margin-bottom:8px">2. Rekap absensi anggota</h2>${tabel(['Nama', 'Regu', 'Jadwal', 'Hadir', 'Telat', 'Izin', 'Alpa', 'Diwakili', 'Konsumsi', 'Denda', '%'], data.absensi.map((x) => `<tr><td>${esc(x.nama)}</td><td>${esc(x.kelompok)}</td><td class="angka">${x.jadwal}</td><td class="angka">${x.hadir}</td><td class="angka">${x.terlambat}</td><td class="angka">${x.izin}</td><td class="angka">${x.alpa}</td><td class="angka">${x.diwakili || 0}</td><td class="angka">${x.konsumsi || 0}</td><td class="angka">${x.denda || 0}</td><td class="angka"><b>${x.persen}%</b></td></tr>`))}</section>
+          ${App.fitur('berhalangan') ? `<section><h2 style="font-size:17px;margin-bottom:8px">2b. Berhalangan & joki</h2>${tabel(['Tanggal', 'Regu', 'Anggota', 'Cara', 'Rincian', 'Status'], (data.berhalangan || []).map((x) => `<tr><td>${u.tgl(x.tanggal)}</td><td>${esc(x.regu)}</td><td>${esc(x.nama)}</td><td>${esc(x.opsi)}</td><td>${esc(x.rincian)}</td><td>${esc(x.status)}</td></tr>`), 'Tidak ada anggota berhalangan bulan ini.')}</section>` : ''}
           <section><h2 style="font-size:17px;margin-bottom:8px">3. Kejadian keamanan</h2>${tabel(['Waktu', 'Jenis', 'Lokasi', 'Keterangan', 'Pelapor', 'Petugas', 'Status'], data.kejadian.map((x) => `<tr><td>${u.tglJam(x.waktu)}</td><td>${esc(x.jenis)}</td><td>${esc(x.lokasi)}</td><td>${esc(x.keterangan)}</td><td>${esc(x.pelapor)}</td><td>${esc(x.petugas)}</td><td>${esc(x.status)}</td></tr>`), 'Tidak ada kejadian bulan ini.')}</section>
           <section><h2 style="font-size:17px;margin-bottom:8px">4. Riwayat tindak lanjut</h2>${tabel(['Waktu', 'Laporan', 'Oleh', 'Tindakan', 'Catatan'], data.tindakLanjut.map((x) => `<tr><td>${u.tglJam(x.waktu)}</td><td>${esc(x.laporan)}</td><td>${esc(x.oleh)}</td><td>${esc(x.aksi)}</td><td>${esc(x.catatan)}</td></tr>`), 'Tidak ada tindak lanjut.')}</section>
           <section><h2 style="font-size:17px;margin-bottom:8px">5. SOS darurat</h2>${tabel(['Waktu', 'Jenis', 'Pelapor', 'Ditangani', 'Status'], data.sos.map((x) => `<tr><td>${u.tglJam(x.waktu)}</td><td>${esc(x.jenis)}</td><td>${esc(x.pelapor)}</td><td>${esc(x.ditangani)}</td><td>${esc(x.status)}</td></tr>`), 'Tidak ada SOS bulan ini.')}</section>
@@ -644,7 +651,8 @@
     const d = ADM._rekap; if (!d) return;
     const lembar = [
       ['Ronda Harian', ['Tanggal', 'Regu', 'Shift', 'Jam', 'Petugas', 'Hadir', 'Terlambat', 'Izin', 'Alpa', 'Story'], d.ronda.map((x) => [x.tanggal, x.kelompok, x.shift, x.jam, x.petugas, x.hadir, x.terlambat, x.izin, x.alpa, x.story])],
-      ['Absensi', ['Nama', 'Regu', 'Jadwal', 'Hadir', 'Terlambat', 'Menit terlambat', 'Izin', 'Alpa', 'Persen hadir'], d.absensi.map((x) => [x.nama, x.kelompok, x.jadwal, x.hadir, x.terlambat, x.menit_terlambat, x.izin, x.alpa, x.persen])],
+      ['Absensi', ['Nama', 'Regu', 'Jadwal', 'Hadir', 'Terlambat', 'Menit terlambat', 'Izin', 'Alpa', 'Diwakili', 'Konsumsi', 'Denda', 'Persen hadir'], d.absensi.map((x) => [x.nama, x.kelompok, x.jadwal, x.hadir, x.terlambat, x.menit_terlambat, x.izin, x.alpa, x.diwakili || 0, x.konsumsi || 0, x.denda || 0, x.persen])],
+      ['Berhalangan', ['Tanggal', 'Regu', 'Anggota', 'Cara', 'Rincian', 'Status'], (d.berhalangan || []).map((x) => [x.tanggal, x.regu, x.nama, x.opsi, x.rincian, x.status])],
       ['Kejadian', ['Waktu', 'Jenis', 'Lokasi', 'Keterangan', 'Pelapor', 'Petugas', 'Status'], d.kejadian.map((x) => [u.tglJam(x.waktu), x.jenis, x.lokasi, x.keterangan, x.pelapor, x.petugas, x.status])],
       ['Tindak Lanjut', ['Waktu', 'Laporan', 'Oleh', 'Tindakan', 'Catatan'], d.tindakLanjut.map((x) => [u.tglJam(x.waktu), x.laporan, x.oleh, x.aksi, x.catatan])],
       ['SOS', ['Waktu', 'Jenis', 'Pelapor', 'Ditangani', 'Status'], d.sos.map((x) => [u.tglJam(x.waktu), x.jenis, x.pelapor, x.ditangani, x.status])],
@@ -710,6 +718,91 @@
     if (r.success) { App.toast(r.message, 'sukses'); ADM.segar(); }
   });
 
+
+  // ───────── BERHALANGAN & JOKI ─────────
+  ADM.hal.berhalangan = {
+    render(r) {
+      const f = r.query.get('f') || 'perlu';
+      const d = D();
+      const jd = (id) => (d.jadwal || []).find((x) => x.id === id) || {};
+      const list = (d.berhalangan || []).filter((b) => f === 'semua' || (f === 'perlu' ? (b.status === 'Menunggu Bayar' || b.status === 'Menunggu' || b.status === 'Cari Joki') : b.opsi === f));
+      const denda = u.rupiah(App.set('denda_ronda') || 100000);
+      return ADM.kerangka({ judul: 'Berhalangan & Joki', aktif: 'berhalangan', nav: 'menu', kembali: '#/admin/menu',
+        isi: `<div class="pita info">${ico('info')}<div>Anggota yang tidak bisa ronda memilih: <b>diwakilkan</b>, <b>cari joki</b> (tampil di halaman publik), <b>ganti konsumsi</b>, atau <b>bayar denda ${denda}</b> (masuk kas). Catat atas nama anggota dari menu Jadwal & Absensi.</div></div>
+          <div class="segmen">${[['perlu', 'Perlu tindakan'], ['Denda', 'Denda'], ['Konsumsi', 'Konsumsi'], ['Joki', 'Joki'], ['Perwakilan', 'Perwakilan'], ['semua', 'Semua']]
+            .map((x) => `<button class="${f === x[0] ? 'aktif' : ''}" data-act="filterAdm" data-hal="berhalangan" data-k="f" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
+          <div class="daftar">${list.map((b) => { const j = jd(b.jadwal_id);
+            const rinci = b.opsi === 'Perwakilan' ? 'Diwakili: ' + esc(b.perwakilan_nama) + (b.perwakilan_hp ? ' (' + esc(b.perwakilan_hp) + ')' : '')
+              : b.opsi === 'Konsumsi' ? 'Konsumsi: ' + esc(b.konsumsi) : b.opsi === 'Joki' ? (b.joki_id ? 'Joki: <b>' + esc(nama(b.joki_id)) + '</b>' : 'Belum ada joki') + (b.imbalan ? ' · ' + esc(b.imbalan) : '') : 'Denda ' + denda;
+            const aksi = [];
+            if (b.opsi === 'Denda' && b.status === 'Menunggu Bayar') aksi.push(`<button class="btn btn-kecil btn-sukses" data-act="putusBh" data-id="${esc(b.id)}" data-a="lunas">${ico('money')} Tandai lunas</button>`);
+            if (b.opsi === 'Konsumsi' && b.status === 'Menunggu') aksi.push(`<button class="btn btn-kecil btn-sukses" data-act="putusBh" data-id="${esc(b.id)}" data-a="diterima">Sudah diterima</button>`);
+            if (['Dibatalkan', 'Ditolak'].indexOf(b.status) < 0) aksi.push(`<button class="btn btn-kecil btn-garis" data-act="putusBh" data-id="${esc(b.id)}" data-a="tolak">${b.status === 'Lunas' ? 'Batalkan (hapus kas)' : 'Batalkan'}</button>`);
+            return `<div class="baris" style="align-items:flex-start"><span class="ikon-bulat w-awas">${ico(b.opsi === 'Denda' ? 'money' : b.opsi === 'Joki' ? 'swap' : b.opsi === 'Konsumsi' ? 'storefront' : 'people')}</span><div class="tengah">
+              <div class="judul">${esc(nama(b.user_id))} <span class="mono muted kecil">${esc(b.user_id)}</span></div>
+              <div class="sub">${j.tanggal ? esc(u.hariDari(j.tanggal)) + ', ' + u.tgl(j.tanggal) + ' · ' + esc(kel(j.kelompok_id)) : 'Jadwal lama'} · ${rinci}${b.alasan ? '<br>Alasan: ' + esc(b.alasan) : ''}</div>
+              ${aksi.length ? `<div class="alat" style="margin-top:8px">${aksi.join('')}</div>` : ''}</div>${u.lencanaStatus(b.status)}</div>`; }).join('') || u.kosong('Tidak ada data pada filter ini.', 'done')}</div>` });
+    }
+  };
+  A.putusBh = async (el) => {
+    const a = el.dataset.a;
+    if (a === 'tolak' && !(await App.konfirmasi({ judul: 'Batalkan?', teks: 'Anggota kembali terjadwal ronda. Bila denda sudah lunas, catatan kasnya ikut dihapus.', ya: 'Batalkan', bahaya: true }))) return;
+    await App.sibuk(el, async () => {
+      const r = await App.api('berhalanganPutus', { id: el.dataset.id, aksi: a });
+      if (r.success) { App.toast(r.message, 'sukses'); ADM.segar(); App.denyut.ketuk(); }
+    });
+  };
+
+  // ───────── CETAK KODE MASUK ─────────
+  ADM.hal.kode = {
+    render() {
+      const d = D();
+      const isi = (d.kelompok || []).map((k) => {
+        const ang = (d.users || []).filter((x) => x.kelompok_id === k.id && x.status !== 'Nonaktif').sort((a, b) => String(a.id).localeCompare(String(b.id), 'id', { numeric: true }));
+        return `<section style="break-inside:avoid"><h2 style="font-size:17px;margin:8px 0">${esc(k.nama)} · ${esc(((d.pola || []).filter((p) => p.kelompok_id === k.id).map((p) => p.hari)).join(', '))}</h2>
+          ${tabel(['Kode', 'Nama', 'Password awal'], ang.map((a) => `<tr><td class="mono"><b>${esc(a.id)}</b></td><td>${esc(a.nama)}</td><td class="mono">12345</td></tr>`), 'Belum ada anggota.')}</section>`;
+      }).join('');
+      return ADM.kerangka({ judul: 'Kode Masuk Anggota', aktif: 'anggota', nav: 'menu', kembali: '#/admin/anggota',
+        isi: `<div class="alat tak-cetak"><button class="btn btn-primer" data-act="cetak">${ico('print')} Cetak / PDF</button></div>
+          <div class="pita info tak-cetak">${ico('info')}<div>Bagikan potongan kertas ini ke tiap anggota. Masuk di aplikasi: <b>kode anggota</b> + password <b>12345</b>, lalu wajib ganti password.</div></div>
+          <div class="hanya-cetak"><h1 style="font-size:20px">${esc(App.set('nama_pos'))} — Kode masuk aplikasi ${esc(App.set('nama_app'))}</h1><p>Buka: ${esc(location.origin + location.pathname)} · masuk dengan kode + password 12345</p></div>${isi}` });
+    }
+  };
+
+  A.jamRonda = () => {
+    App.lembar.buka({
+      judul: 'Ubah jam ronda',
+      isi: `<form class="form"><p class="muted">Berlaku untuk semua pola regu. Jam selesai boleh melewati tengah malam.</p>
+        <div class="dua-kolom"><div class="field"><label for="jrM">Mulai</label><input class="input mono" type="time" id="jrM" name="mulai" value="${esc(App.set('jam_mulai') || '22:00')}"></div>
+        <div class="field"><label for="jrS">Selesai</label><input class="input mono" type="time" id="jrS" name="selesai" value="${esc(App.set('jam_selesai') || '05:00')}"></div></div>
+        <label class="saklar"><span>Terapkan juga ke jadwal mendatang yang sudah dibuat</span><input type="checkbox" name="terapkan" checked></label></form>`,
+      kaki: '<button class="btn btn-garis" data-tutup>Batal</button><button class="btn btn-primer" data-ok>Simpan</button>',
+      setelah(el, lapis) {
+        el.querySelector('[data-ok]').onclick = (e) => App.sibuk(e.currentTarget, async () => {
+          const d = App.bacaForm(el.querySelector('form'));
+          const r = await App.api('jamRonda', { mulai: d.mulai, selesai: d.selesai, terapkan: d.terapkan === '1' });
+          if (r.success) { App.toast(r.message, 'sukses'); App.lembar.tutup(lapis); ADM.segar(); }
+        });
+      }
+    });
+  };
+  A.imporAnggota = () => {
+    App.lembar.buka({
+      judul: 'Impor daftar nama', penuh: true,
+      isi: `<form class="form"><div class="field"><label for="imK">Regu tujuan</label><select class="input" id="imK" name="kelompok_id">${(D().kelompok || []).map((k) => `<option value="${esc(k.id)}">${esc(k.nama)}</option>`).join('')}</select></div>
+        <div class="field"><label for="imN">Daftar nama (satu nama per baris)</label><textarea class="input" id="imN" name="nama" style="min-height:220px" placeholder="1. Fahri Cell (Faisal)&#10;2. Makassar Cell&#10;3. …"></textarea>
+        <small>Nomor urut di depan nama otomatis dibuang. Tiap nama mendapat kode masuk (mis. A27) dan password 12345.</small></div></form>`,
+      kaki: '<button class="btn btn-garis" data-tutup>Batal</button><button class="btn btn-primer" data-ok>Impor</button>',
+      setelah(el, lapis) {
+        el.querySelector('[data-ok]').onclick = (e) => App.sibuk(e.currentTarget, async () => {
+          const d = App.bacaForm(el.querySelector('form'));
+          const r = await App.api('imporAnggota', d);
+          if (r.success) { App.toast(r.message, 'sukses', 5000); App.lembar.tutup(lapis); ADM.segar(); }
+        });
+      }
+    });
+  };
+
   // ───────── TAMPILAN & MENU (Super Admin) ─────────
   const TAMPILAN = [
     { id: 'identitas', label: 'Identitas', ikon: 'badge', ket: 'Nama aplikasi, pos, wilayah, logo' },
@@ -721,12 +814,12 @@
     { id: 'absen', label: 'Aturan absen', ikon: 'qr', ket: 'Toleransi telat, radius GPS, zona' },
     { id: 'akun', label: 'Akun & keamanan', ikon: 'lock', ket: 'Wajib ganti password, verifikasi warga' },
     { id: 'kontak', label: 'Kontak & laporan', ikon: 'call', ket: 'HP koordinator, grup WA, jenis laporan' },
-    { id: 'lain', label: 'Lainnya', ikon: 'settings', ket: 'Iuran bawaan, cache' }
+    { id: 'lain', label: 'Denda & lainnya', ikon: 'settings', ket: 'Denda ronda, konsumsi, iuran, cache' }
   ];
   const PRESET = [['#001835', '#C2410C', 'Siaga (bawaan)'], ['#14532D', '#CA8A04', 'Linmas hijau'], ['#1E1B4B', '#DB2777', 'Ungu malam'], ['#0C4A6E', '#EA580C', 'Biru laut'], ['#3F2A14', '#B45309', 'Cokelat kayu']];
   const FITUR_LABEL = { jadwal: 'Jadwal ronda', absen: 'Absensi petugas (QR)', story: 'Story ronda', lapor: 'Laporan kejadian', sos: 'Tombol SOS', info: 'Pengumuman & info', darurat: 'Nomor darurat',
     pesan: 'Pesan antarpetugas', inventaris: 'Inventaris pos', iuran: 'Iuran warga', kas: 'Kas & keuangan', rekap: 'Rekap & unduh laporan', tukar: 'Tukar jadwal',
-    daftar_warga: 'Warga bisa daftar sendiri', kas_publik: 'Ringkasan kas terlihat publik', laporan_publik: 'Ringkasan kejadian terlihat publik', piket_publik: 'Kartu "Sedang Piket" terlihat publik' };
+    berhalangan: 'Berhalangan (perwakilan/denda/konsumsi)', joki_publik: 'Papan joki ronda di halaman publik', daftar_warga: 'Warga bisa daftar sendiri', kas_publik: 'Ringkasan kas terlihat publik', laporan_publik: 'Ringkasan kejadian terlihat publik', piket_publik: 'Kartu "Sedang Piket" terlihat publik' };
   ADM.hal.tampilan = {
     level: 4,
     render(r) {
@@ -760,7 +853,7 @@
         + `<div class="pita info">${ico('key')}<div>Lupa password Super Admin? Buka editor Apps Script → pilih fungsi <span class="mono">resetPasswordSuperadmin</span> → Jalankan → baca password baru di <b>Eksekusi → Log</b>.</div></div>`;
       else if (sub === 'kontak') isi = fld([{ k: 'hp_koordinator', label: 'HP koordinator (untuk tombol telepon & SOS)', type: 'tel' }, { k: 'wa_grup', label: 'Tautan grup WhatsApp', type: 'url', ph: 'https://chat.whatsapp.com/…' },
         { k: 'jenis_laporan', label: 'Jenis laporan (pisahkan dengan koma)', type: 'textarea' }, { k: 'jenis_sos', label: 'Jenis SOS (pisahkan dengan koma)', type: 'textarea' }]);
-      else isi = fld([{ k: 'iuran_default', label: 'Iuran bawaan per bulan (Rp)', type: 'number' }, { k: 'cache_segar_detik', label: 'Tampil instan dari cache selama (detik)', type: 'number', bantuan: '0 = selalu tunggu data terbaru. Bawaan 120.' }]);
+      else isi = fld([{ k: 'denda_ronda', label: 'Denda tidak ronda (Rp)', type: 'number', bantuan: 'Masuk ke kas sebagai "Denda Ronda" saat ditandai lunas.' }, { k: 'contoh_konsumsi', label: 'Contoh konsumsi pengganti', ph: 'Gorengan, kopi atau teh' }, { k: 'iuran_default', label: 'Iuran bawaan per bulan (Rp)', type: 'number' }, { k: 'cache_segar_detik', label: 'Tampil instan dari cache selama (detik)', type: 'number', bantuan: '0 = selalu tunggu data terbaru. Bawaan 120.' }]);
       return ADM.kerangka({ judul: t.label, aktif: 'tampilan', nav: 'menu', kembali: '#/admin/tampilan',
         isi: `<form class="form kartu" id="fSet">${isi}</form><button class="btn btn-primer btn-blok" data-act="simpanSet" data-sub="${sub}" data-sibuk="Menyimpan…">${ico('check')} Simpan</button>` });
     },
@@ -792,7 +885,7 @@
   });
 
   // Editor menu beranda: urutan, nama, ikon, aktif, menu kustom
-  const IKON_PILIH = ['calendar', 'qr', 'report', 'sos', 'campaign', 'call', 'wallet', 'camera', 'police', 'list', 'chat', 'inventory', 'link', 'map', 'info', 'storefront', 'people', 'help', 'event', 'shield'];
+  const IKON_PILIH = ['calendar', 'qr', 'report', 'sos', 'campaign', 'call', 'wallet', 'camera', 'police', 'list', 'chat', 'inventory', 'swap', 'hand', 'link', 'map', 'info', 'storefront', 'people', 'help', 'event', 'shield'];
   ADM.editorMenu = (list) => `<p class="muted kecil">Geser urutan dengan panah. Menu pertama sampai ke-7 tampil di beranda; sisanya ada di "Lainnya". Menu kustom bisa berupa tautan (https://…) atau nomor telepon (tel:…).</p>
     <div class="daftar" id="edMenu">${list.map(barisMenu).join('')}</div>
     <button type="button" class="btn btn-garis" data-tambah-menu>${ico('add')} Tambah menu kustom</button>`;

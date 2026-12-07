@@ -3,7 +3,19 @@
 Ikuti langkah-langkah ini berurutan. Waktu yang dibutuhkan sekitar 30–45 menit. Anda hanya butuh akun Gmail dan akun GitHub (gratis).
 
 > **Coba dulu tanpa server:** buka `index.html` lewat GitHub Pages (Langkah C) dengan `GAS_URL` masih kosong. Aplikasi berjalan dalam **mode demo** dengan data contoh yang tersimpan di browser.
-> Akun contoh: **admin / admin123** (Super Admin), **081200000001 / 12345** (Koordinator), **081200000112 / 12345** (Petugas), **081200000099 / 12345** (Warga).
+> Akun contoh: **admin / admin123** (Super Admin), **081200000001 / 12345** (Koordinator), **A01 / 12345** (anggota ronda, wajib ganti password), **081200000099 / 12345** (Warga).
+
+## ⚡ Sudah pernah menjalankan setup versi lama?
+
+1. Ganti **seluruh** isi Kode.gs dengan versi baru → Simpan.
+2. Pilih fungsi **pasangDataPasarOyehe** → **Jalankan**. Fungsi ini:
+   - menghapus data contoh lama (Regu A–F "Pasar Baru");
+   - memasang **190 anggota asli Pasar Oyehe** di Regu A–G;
+   - membuat pola jaga Senin–Minggu pukul 22.00–05.00;
+   - mengatur lokasi pos Pasar Oyehe.
+3. **Terapkan → Kelola deployment → ✏️ → Versi baru → Terapkan.**
+
+Belum pernah setup? Langsung ikuti Langkah A. Data Pasar Oyehe otomatis ikut terpasang.
 
 ---
 
@@ -27,7 +39,11 @@ Backend adalah "dapur" aplikasi. Google Sheets berfungsi sebagai buku catatan, d
 
 ✅ **Tanda berhasil:** URL `/exec?action=ping` yang dibuka di browser menampilkan tulisan `"SiKamling siap."`.
 
-Langkah 5 juga membuat sheet, folder Google Drive `SiKamling_Media`, dan data contoh (6 regu, 24 petugas, jadwal, laporan, kas).
+Langkah 5 juga membuat:
+- sheet dan folder Google Drive `SiKamling_Media` (bila skrip dibuat langsung di script.google.com, Google Sheet **"SiKamling Database"** dibuat otomatis; link-nya ada di log);
+- **data asli Pasar Oyehe:** 7 regu (A–G), 190 anggota, jaga tiap malam 22.00–05.00 (A Senin, B Selasa, C Rabu, D Kamis, E Jumat, F Sabtu, G Minggu);
+- lokasi pos Pasar Oyehe (radius 200 m) dan nomor darurat 112/110/113/119;
+- data contoh (laporan, kas, story, akun koordinator & warga contoh).
 
 ## B. Isi alamat backend di frontend
 
@@ -60,13 +76,30 @@ Langkah 5 juga membuat sheet, folder Google Drive `SiKamling_Media`, dan data co
 ## D. Langkah pertama setelah tayang
 
 1. Masuk sebagai **admin** dengan password dari Langkah A.6. Anda akan diminta mengganti password.
+   - Buka **Dasbor → Anggota → Cetak kode masuk**, lalu bagikan potongannya ke tiap anggota.
+   - Anggota masuk dengan **kode** (mis. A06) + password **12345**, lalu wajib menggantinya.
 2. Buka **Dasbor → Tampilan & Menu**. Ubah nama aplikasi, nama pos, istilah (Ketua Pasar/Ketua RT, Lapak/Rumah), logo, warna, dan fitur yang ingin di-on/off-kan.
 3. Buka **Dasbor → QR & Status Pos**:
    - Cetak QR, lalu tempel di pos.
-   - Berdiri di pos, lalu klik **"Simpan lokasi saya sekarang sebagai lokasi pos"**.
+   - Lokasi pos sudah diisi Pasar Oyehe (Plus Code JGR2+GW6). Bila absen sering ditolak padahal sudah di pos, berdiri di titik pos lalu klik **"Simpan lokasi saya sekarang sebagai lokasi pos"**, atau naikkan radius di Tampilan → Aturan absen.
 4. Kalau sudah siap dipakai sungguhan, hapus data contoh: di editor Apps Script, pilih **hapusDataContoh → Jalankan**. Data yang Anda isi sendiri tidak ikut terhapus.
-5. Tambahkan regu dan anggota asli (**Dasbor → Anggota**, password awal 12345), lalu isi pola jadwal (**Dasbor → Regu & Pola**).
+5. Periksa daftar anggota (**Dasbor → Anggota**): nama bisa diedit, dipindah regu, dinonaktifkan, atau dihapus. Satu nama di Regu C terpotong di foto Anda (**C20 "Los C 30 (H. Sua) / Tk. Kami…"**) dan perlu dilengkapi. Nama "Abbas" yang dobel di Regu F diberi nama **"Abbas (2)"** (F23).
+   - Anggota baru: **Tambah** satu per satu, atau **Impor daftar nama** (tempel banyak nama sekaligus).
+   - Hari jaga & jam ronda: **Dasbor → Regu & Pola** → ubah pola per hari, atau **Ubah jam ronda semua regu**.
 6. Bagikan link aplikasi ke petugas dan warga. Minta mereka menekan tombol **Install** di pojok kanan atas, atau lewat menu Chrome **⋮ → Instal aplikasi**.
+
+## D2. Anggota berhalangan ronda
+
+Anggota membuka **Jadwal → Jadwal saya → Berhalangan**, lalu memilih salah satu:
+
+| Pilihan | Yang terjadi |
+|---|---|
+| **Diwakilkan** | Tulis nama perwakilan. Status anggota: *Diwakili*. |
+| **Cari joki** | Permintaan tampil di beranda & menu **Joki Ronda** (publik). Anggota lain menekan **Saya ambil alih**, lalu ia otomatis masuk jadwal itu dan wajib absen QR. |
+| **Ganti konsumsi** | Tulis konsumsi yang dibawa (gorengan, kopi/teh, dll.). Koordinator menandai *Sudah diterima*. |
+| **Bayar denda Rp100.000** | Koordinator menerima uang, lalu menandai **Lunas** di **Dasbor → Berhalangan & Joki**. Uang otomatis tercatat di kas sebagai *Denda Ronda*. |
+
+Koordinator juga bisa mencatat atas nama anggota dari **Dasbor → Jadwal & Absensi**: ketuk status anggota → **Catat berhalangan**. Besar denda dan contoh konsumsi diubah di **Tampilan → Denda & lainnya**.
 
 ## E. Fungsi pemeliharaan (jalankan dari editor Apps Script)
 
@@ -74,7 +107,8 @@ Langkah 5 juga membuat sheet, folder Google Drive `SiKamling_Media`, dan data co
 |---|---|---|
 | Lupa password Super Admin | `resetPasswordSuperadmin` | Password baru tertulis di **Eksekusi → Log** |
 | Ingin data contoh lagi (demo ke orang lain) | `resetDataContoh` | Data contoh dimuat ulang; data asli aman |
-| Mau mulai bersih | `hapusDataContoh` | Semua baris contoh terhapus |
+| Mau mulai bersih | `hapusDataContoh` | Semua baris contoh terhapus; 190 anggota asli tetap ada |
+| Pindah dari versi lama | `pasangDataPasarOyehe` | Data contoh lama diganti, anggota Pasar Oyehe dipasang |
 | Login terkunci (5× salah password) | `bukaKunciLogin` | Kunci dibuka, atau tunggu 10 menit |
 | Lupa password petugas/warga | Dasbor → Anggota → pilih nama → **Reset password ke 12345** | — |
 
@@ -105,5 +139,6 @@ Semua fungsi di atas **sengaja tidak bisa dipanggil dari internet**. Hanya pemil
 | Situs GitHub 404 | `index.html` tidak berada di akar repository. Pastikan `git init` dijalankan di folder yang langsung berisi `index.html`. |
 | Splash "Gagal memuat data" | `GAS_URL` salah, bukan URL `/exec`, atau akses deployment bukan "Siapa saja". |
 | Perubahan Kode.gs tidak berpengaruh | Belum membuat **Versi baru** pada deployment yang sama (Langkah F). |
+| Anggota lupa kode | Dasbor → Anggota → cari nama → kode tertulis di bawah nama (mis. B07). |
 | Absen ditolak "… m dari pos" | Lokasi pos salah simpan atau GPS HP kurang akurat. Simpan ulang lokasi pos, atau naikkan radius di Tampilan → Aturan absen. |
 | Tombol Install tidak muncul | Buka di Chrome (bukan dari dalam WhatsApp). Di iPhone: Safari → Bagikan → Tambah ke Layar Utama. |

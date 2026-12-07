@@ -25,15 +25,19 @@
   }
   App.tugasSaya = tugasSaya;
   const WARNA_MENU = { jadwal: 'w-primer', absen: 'w-sukses', lapor: 'w-aksen', sos: 'w-sos', info: 'w-info', darurat: 'w-awas', kas: 'w-sukses',
-    story: 'w-aksen', piket: 'w-primer', laporan: 'w-info', pesan: 'w-info', inventaris: 'w-netral', lainnya: 'w-netral' };
+    story: 'w-aksen', piket: 'w-primer', laporan: 'w-info', pesan: 'w-info', inventaris: 'w-netral', lainnya: 'w-netral', joki: 'w-awas' };
   const IKON_MENU = { calendar: 'calendar', qr: 'qr', report: 'report', sos: 'emergency', campaign: 'campaign', call: 'call', wallet: 'wallet',
-    camera: 'camera', police: 'police', list: 'list', chat: 'chat', inventory: 'inventory' };
+    camera: 'camera', police: 'police', list: 'list', chat: 'chat', inventory: 'inventory', swap: 'swap' };
   const FITUR_MENU = { jadwal: 'jadwal', absen: 'absen', lapor: 'lapor', sos: 'sos', info: 'info', darurat: 'darurat', kas: 'kas', story: 'story',
-    laporan: 'lapor', pesan: 'pesan', inventaris: 'inventaris' };
+    laporan: 'lapor', pesan: 'pesan', inventaris: 'inventaris', joki: 'joki_publik' };
   const HREF_MENU = { jadwal: '#/jadwal', absen: '#/absen', lapor: '#/lapor', sos: '#/sos', info: '#/info', darurat: '#/darurat', kas: '#/kas',
-    story: '#/story', piket: '#/piket', laporan: '#/laporan', pesan: '#/pesan', inventaris: '#/inventaris' };
+    story: '#/story', piket: '#/piket', laporan: '#/laporan', pesan: '#/pesan', inventaris: '#/inventaris', joki: '#/joki' };
   App.daftarMenu = function () {
-    return App.json(App.set('menu_items'), []).filter((m) => m && m.aktif !== false && (!FITUR_MENU[m.id] || App.fitur(FITUR_MENU[m.id])));
+    const simpanan = App.json(App.set('menu_items'), []);
+    // Menu sistem baru (mis. Joki) otomatis ditambahkan di akhir bila belum ada di pengaturan lama
+    const SISTEM = [['joki', 'Joki Ronda', 'swap']];
+    SISTEM.forEach((x) => { if (!simpanan.some((m) => m && m.id === x[0])) simpanan.push({ id: x[0], label: x[1], ikon: x[2], aktif: true }); });
+    return simpanan.filter((m) => m && m.aktif !== false && (!FITUR_MENU[m.id] || App.fitur(FITUR_MENU[m.id])));
   };
   function menuItem(m) {
     const ikon = IKON_MENU[m.ikon] || m.ikon || 'apps';
@@ -47,10 +51,7 @@
     if (list.length > 8) list = list.slice(0, 7).concat([{ id: 'lainnya', label: 'Lainnya', ikon: 'apps', link: '#/lainnya' }]);
     return `<div class="menu-grid">${list.map(menuItem).join('')}</div>`;
   }
-  const lencanaKecil = (st) => {
-    const m = { Hadir: ['sukses', 'check'], Terlambat: ['awas', 'schedule'], Izin: ['info', 'event'], Alpa: ['galat', 'cancel'] }[st];
-    return `<span class="badge ${m ? m[0] : ''}">${m ? ico(m[1]) : ''}${esc(st)}</span>`;
-  };
+  const lencanaKecil = (st) => u.lencanaStatus(st);
   function kartuPetugas(p) {
     const a = App.anggota(p.id) || { nama: '?' };
     return `<div class="petugas-mini">${u.ava(a)}<div style="min-width:0"><div class="nama">${esc(a.nama)}</div>${lencanaKecil(p.status)}</div></div>`;
@@ -119,9 +120,17 @@
       const fab = ts && ts.checkIn && App.fitur('story') ? `<button class="fab" data-act="kamera" aria-label="Rekam story ronda">${ico('camera')}</button>` : '';
       return `${App.pitaDemo()}<div class="halaman">${headerHero('beranda')}
         <main class="wadah isi">
-          <div class="kolom">${kartuPiket}${pitaSaya}<section aria-label="Menu utama">${gridMenu()}</section>${stat}</div>
+          <div class="kolom">${kartuPiket}${pitaSaya}${H.beranda.joki()}<section aria-label="Menu utama">${gridMenu()}</section>${stat}</div>
           <div class="kolom">${story}${info}</div>
         </main></div>${fab}${App.navBawah('beranda')}`;
+    },
+    joki() {
+      const list = App.fitur('joki_publik') ? (App.pub().joki || []) : [];
+      if (!list.length) return '';
+      const x = list[0];
+      return `<a class="kartu" href="#/joki" style="border-color:var(--aksen)"><div class="piket-kepala" style="margin-bottom:6px"><h2 style="font-size:16px">${ico('swap')} Butuh Joki Ronda</h2><span class="badge aksen">${list.length} permintaan</span></div>
+        <p class="kecil"><b>${esc(x.nama)}</b> berhalangan · ${esc(u.hariDari(x.tanggal))} ${u.tgl(x.tanggal)} · ${u.jamTeks(x.jam_mulai)}–${u.jamTeks(x.jam_selesai)}${x.imbalan ? ' · imbalan <b>' + esc(x.imbalan) + '</b>' : ''}</p>
+        <span class="tautan">Ambil alih ${ico('chevron')}</span></a>`;
     },
     setelah() {
       // Pengumuman "penting": tampil sebagai pop-up (sekali per pengumuman), hanya dari data terbaru
@@ -227,7 +236,7 @@
       const anggota = j.petugas.map((p) => {
         const a = App.anggota(p.id) || { nama: '?' };
         const ket = p.masuk ? 'Check-in ' + u.jam(p.masuk) + (p.keluar ? ' · keluar ' + u.jam(p.keluar) : '') + (Number(p.terlambat) ? ' · telat ' + p.terlambat + ' mnt' : '') : (p.status === 'Belum hadir' ? 'Belum check-in' : '');
-        return `<div class="baris">${u.ava(a)}<div class="tengah"><div class="judul">${esc(a.nama)}${kel.ketua_id === a.id ? ' <span class="badge info">Ketua</span>' : ''}</div><div class="sub">${esc(a.jabatan || 'Petugas')}${ket ? ' · ' + esc(ket) : ''}</div></div>${lencanaKecil(p.status)}</div>`;
+        return `<div class="baris">${u.ava(a)}<div class="tengah"><div class="judul">${esc(a.nama)}${kel.ketua_id === a.id ? ' <span class="badge info">Ketua</span>' : ''}</div><div class="sub">${esc(a.id)} · ${esc(a.jabatan || 'Petugas')}${ket ? ' · ' + esc(ket) : ''}${p.ket ? '<br><b>' + esc(p.ket) + '</b>' : ''}</div></div>${lencanaKecil(p.status)}</div>`;
       }).join('');
       return App.kerangka({ judul: 'Piket · ' + nama, nav: '',
         isi: `<div class="kartu" style="display:grid;gap:8px">
@@ -271,6 +280,14 @@
       }
       return App.kerangka({ judul: 'Jadwal Ronda', nav: 'jadwal', isi: segmen + isi });
     },
+    daftarBh(rw) {
+      const list = (rw.berhalangan || []);
+      if (!list.length) return '';
+      return `<section><div class="judul-bagian"><h2>Berhalangan & joki</h2></div><div class="daftar">${list.map((b) => `<div class="baris"><span class="ikon-bulat w-awas">${ico('swap')}</span><div class="tengah">
+        <div class="judul">${b.saya_joki ? 'Saya joki untuk ' + esc(b.nama) : esc(b.opsi === 'Joki' ? 'Cari joki' : b.opsi)}${b.opsi === 'Perwakilan' && !b.saya_joki ? ': ' + esc(b.perwakilan_nama) : ''}</div>
+        <div class="sub">${esc(u.hariDari(b.tanggal || hariIniAman()))}, ${u.tgl(b.tanggal)} · ${esc(String(b.jam).replace(/:/g, '.'))}${b.opsi === 'Konsumsi' ? ' · ' + esc(b.konsumsi) : ''}${b.opsi === 'Joki' && b.joki && !b.saya_joki ? ' · joki: ' + esc(b.joki) : ''}${b.imbalan ? ' · ' + esc(b.imbalan) : ''}</div>
+        ${!b.saya_joki && ['Cari Joki', 'Menunggu', 'Menunggu Bayar', 'Disetujui'].indexOf(b.status) >= 0 ? `<button class="tautan" data-act="batalBh" data-id="${esc(b.id)}">Batalkan</button>` : ''}</div>${u.lencanaStatus(b.status)}</div>`).join('')}</div></section>`;
+    },
     saya() {
       const rw = App.state.riwayat;
       if (!rw) { muatRiwayat().then(() => App.segarkan()); return '<div class="kerangka" style="height:180px"></div>'; }
@@ -280,7 +297,10 @@
         ${depan.length ? `<button class="btn btn-garis" data-act="icsSemua">${ico('event')} Tambahkan semua ke Kalender HP</button>` : ''}
         <div class="daftar">${depan.map((j) => `<div class="baris"><span class="ikon-bulat w-primer">${ico('calendar')}</span><div class="tengah">
           <div class="judul">${esc(u.hariDari(j.tanggal))}, ${u.tgl(j.tanggal)}</div><div class="sub">${esc(j.shift)} · ${u.jamTeks(j.jam_mulai)}–${u.jamTeks(j.jam_selesai)} · ${esc(App.namaKelompok(j.kelompok_id))}</div></div>
-          ${App.fitur('tukar') && j.tanggal > hariIni ? `<button class="btn btn-kecil btn-garis" data-act="ajukanTukar" data-id="${esc(j.id)}">${ico('swap')} Tukar</button>` : ''}</div>`).join('') || u.kosong('Belum ada jadwal ke depan untuk Anda.', 'calendar')}</div>
+          <div class="alat" style="justify-content:flex-end">${j.ket ? `<span class="badge aksen">${esc(j.ket)}</span>` : ''}
+          ${App.fitur('berhalangan') && !j.masuk && !j.ket ? `<button class="btn btn-kecil btn-aksen" data-act="berhalangan" data-id="${esc(j.id)}">Berhalangan</button>` : ''}
+          ${App.fitur('tukar') && j.tanggal > hariIni && !j.ket ? `<button class="btn btn-kecil btn-garis" data-act="ajukanTukar" data-id="${esc(j.id)}">${ico('swap')} Tukar</button>` : ''}</div></div>`).join('') || u.kosong('Belum ada jadwal ke depan untuk Anda.', 'calendar')}</div>
+        ${H.jadwal.daftarBh(rw)}
         <a class="btn btn-hantu" href="#/riwayat">${ico('history')} Riwayat & permintaan tukar</a>`;
     }
   };
@@ -301,6 +321,8 @@
     return r;
   }
   App.muatRiwayat = muatRiwayat;
+
+  const hariIniAman = () => App.pub().hariIni || u.hariIni();
 
   // Kalender (.ics) — pengingat gratis tanpa server notifikasi
   A.icsSemua = () => {
@@ -450,7 +472,7 @@
     });
   };
   A.pilihMediaLapor = async () => {
-    const m = await App.media.pilih({ video: true, capture: 'environment' });
+    const m = await App.media.sumber({ video: true, judul: 'Foto / video kejadian' });
     if (!m) return;
     H.lapor._set && H.lapor._set(m);
     const p = $('#lPrev');
@@ -587,10 +609,10 @@
         isi: `<div class="kartu"><form class="form" id="fMasuk">
           <div style="display:flex;gap:12px;align-items:center"><span class="merek-logo" style="width:48px;height:48px">${u.aman(App.set('logo_url')) ? `<img src="${esc(App.set('logo_url'))}" alt="">` : ico('shield')}</span>
             <div><h2 style="font-size:19px">${esc(App.set('nama_app'))}</h2><p class="muted kecil">${esc(App.set('nama_pos'))}</p></div></div>
-          <div class="field"><label for="mId">Nama atau nomor HP</label><input class="input" id="mId" name="id" autocomplete="username" required autofocus placeholder="Contoh: 081234567890"></div>
+          <div class="field"><label for="mId">Kode anggota, nama, atau nomor HP</label><input class="input" id="mId" name="id" autocomplete="username" required autofocus placeholder="Contoh: A06 atau 081234567890"></div>
           <div class="field"><label for="mPw">Password</label><div style="position:relative"><input class="input" id="mPw" name="password" type="password" autocomplete="current-password" required>
             <button type="button" class="btn btn-ikon btn-hantu" data-act="lihatPw" style="position:absolute;right:3px;top:3px" aria-label="Tampilkan password">${ico('eye')}</button></div>
-            <small>Akun baru dari koordinator memakai password awal <b>12345</b>.</small></div>
+            <small>Anggota ronda: masuk dengan <b>kode anggota</b> dari koordinator (mis. A06). Password awal <b>12345</b>.</small></div>
           <button class="btn btn-primer btn-blok" type="submit" data-sibuk="Memeriksa…">${ico('lock')} Masuk</button></form></div>
           ${App.fitur('daftar_warga') ? `<p class="muted" style="text-align:center">Warga belum punya akun? <a class="tautan" href="#/daftar">Daftar di sini</a></p>` : ''}
           <p class="muted kecil" style="text-align:center">Lupa password? Hubungi koordinator untuk direset ke 12345.</p>` });
@@ -707,7 +729,7 @@
       const baris = (href, ikon, w, judul, sub, n) => `<a class="baris" href="${href}"><span class="ikon-bulat ${w}">${ico(ikon)}</span><div class="tengah"><div class="judul">${judul}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${n ? `<span class="badge aksen">${n}</span>` : ico('chevron')}</a>`;
       return App.kerangka({ judul: 'Akun Saya', nav: 'akun',
         isi: `<div class="kartu" style="display:flex;gap:14px;align-items:center">${u.ava(me, 'besar')}<div style="min-width:0;flex:1"><h2 style="font-size:19px">${esc(me.nama)}</h2>
-            <p class="muted kecil">${esc(peran)}${me.kelompok_id ? ' · ' + esc(App.namaKelompok(me.kelompok_id)) : ''}${me.hp ? ' · ' + esc(me.hp) : ''}</p>
+            <p class="muted kecil">${esc(peran)}${me.kelompok_id ? ' · ' + esc(App.namaKelompok(me.kelompok_id)) : ''} · Kode <b class="mono">${esc(me.id)}</b>${me.hp ? ' · ' + esc(me.hp) : ''}</p>
             <button class="tautan" data-act="editProfil">${ico('edit')} Ubah profil</button></div></div>
           <div class="daftar">
             ${lv >= 3 ? baris('#/admin', 'dashboard', 'w-primer', 'Dasbor ' + (lv >= 4 ? 'Super Admin' : 'Koordinator'), 'Kelola anggota, jadwal, laporan, kas', (d.laporanBaru || 0) + (d.tukarMenunggu || 0) + (d.wargaMenunggu || 0)) : ''}
@@ -760,6 +782,8 @@
       (d.sos || []).forEach((s) => item.push(`<div class="baris" style="border-color:var(--sos)"><span class="ikon-bulat w-sos">${ico('emergency')}</span><div class="tengah"><div class="judul">SOS ${esc(s.jenis)} — ${esc(s.pelapor)}</div><div class="sub">${esc(u.relatif(s.waktu))} · ${esc(s.status)}${s.ditangani ? ' oleh ' + esc(s.ditangani) : ''}</div></div>
         ${lv >= 2 ? `<div class="alat">${s.lat ? `<a class="btn btn-kecil btn-garis" target="_blank" rel="noopener" href="${u.peta(s.lat, s.lng)}">${ico('map')}</a>` : ''}${s.hp ? `<a class="btn btn-kecil btn-garis" href="${u.tel(s.hp)}">${ico('call')}</a>` : ''}${s.status === 'Aktif' ? `<button class="btn btn-kecil btn-aksen" data-act="tanganiSos" data-id="${esc(s.id)}">Tangani</button>` : ''}</div>` : ''}</div>`));
       if (d.tugas) item.push(`<a class="baris" href="#/tugas"><span class="ikon-bulat w-aksen">${ico('task')}</span><div class="tengah"><div class="judul">${d.tugas} laporan perlu Anda tindak lanjuti</div></div>${ico('chevron')}</a>`);
+      if (d.jokiDiambil) item.push(`<a class="baris" href="#/jadwal?tab=saya"><span class="ikon-bulat w-sukses">${ico('swap')}</span><div class="tengah"><div class="judul">Permintaan joki Anda sudah diambil alih</div></div>${ico('chevron')}</a>`);
+      if (d.berhalanganMenunggu) item.push(`<a class="baris" href="#/admin/berhalangan"><span class="ikon-bulat w-awas">${ico('money')}</span><div class="tengah"><div class="judul">${d.berhalanganMenunggu} denda/konsumsi menunggu konfirmasi</div></div>${ico('chevron')}</a>`);
       if (d.tukarMasuk) item.push(`<a class="baris" href="#/riwayat"><span class="ikon-bulat w-awas">${ico('swap')}</span><div class="tengah"><div class="judul">${d.tukarMasuk} permintaan tukar jadwal untuk Anda</div></div>${ico('chevron')}</a>`);
       if (d.laporanBaru) item.push(`<a class="baris" href="#/admin/laporan"><span class="ikon-bulat w-aksen">${ico('report')}</span><div class="tengah"><div class="judul">${d.laporanBaru} laporan baru belum ditugaskan</div></div>${ico('chevron')}</a>`);
       if (d.tukarMenunggu) item.push(`<a class="baris" href="#/admin/tukar"><span class="ikon-bulat w-awas">${ico('swap')}</span><div class="tengah"><div class="judul">${d.tukarMenunggu} tukar jadwal menunggu keputusan</div></div>${ico('chevron')}</a>`);
@@ -882,7 +906,7 @@
       ['#lk1', '#lk2', '#lk3'].forEach((id, i) => { const e = $(id); if (e) e.classList.toggle('ok', !![st.kode, st.foto, st.lok][i]); });
     }
   };
-  A.selfie = async () => { const m = await App.media.pilih({ capture: 'user', maks: 900 }); if (m) { H.absen.st.foto = m; H.absen.tampilStatus(); } };
+  A.selfie = async () => { const m = await App.media.sumber({ capture: 'user', maks: 900, judul: 'Foto selfie di pos' }); if (m) { H.absen.st.foto = m; H.absen.tampilStatus(); } };
   A.cekGps = async (el) => { const st = H.absen.st; $('#stGps').textContent = 'Membaca lokasi…'; st.lok = await App.lokasi(12000); H.absen.tampilStatus(); if (!st.lok) App.toast('Izinkan akses lokasi di browser, lalu coba lagi.', 'galat'); };
   A.pindaiQR = async () => { const k = await pindaiQR(); if (k) { H.absen.st.kode = k; H.absen.tampilStatus(); } };
   A.kirimAbsen = (el) => App.sibuk(el, async () => {
@@ -946,7 +970,7 @@
 
   // ───────── KAMERA STORY ─────────
   A.kamera = async () => {
-    const m = await App.media.pilih({ video: true, capture: 'environment' });
+    const m = await App.media.sumber({ video: true, judul: 'Story ronda' });
     if (!m) return;
     App.lembar.buka({
       judul: 'Story ronda', penuh: true,
@@ -1050,6 +1074,78 @@
         });
       }
     });
+  };
+
+  // ───────── BERHALANGAN (perwakilan / denda / joki / konsumsi) ─────────
+  App.formBerhalangan = function (o) {
+    // o: { jadwal, userId (opsional, untuk koordinator), namaAnggota, selesai() }
+    const j = o.jadwal;
+    const denda = u.rupiah(App.set('denda_ronda') || 100000);
+    const pilihan = [
+      ['Perwakilan', 'people', 'Diwakilkan', 'Keluarga/kenalan datang menggantikan Anda'],
+      ['Joki', 'swap', 'Cari joki', 'Tampil di halaman publik; anggota lain bisa mengambil alih'],
+      ['Konsumsi', 'storefront', 'Ganti konsumsi', App.set('contoh_konsumsi') || 'Gorengan, kopi/teh'],
+      ['Denda', 'money', 'Bayar ' + denda, 'Uang masuk ke kas keamanan']
+    ].filter((x) => x[0] !== 'Joki' || App.fitur('joki_publik'));
+    App.lembar.buka({
+      judul: 'Berhalangan ronda', penuh: true,
+      isi: `<form class="form" id="fBh"><div class="pita info">${ico('calendar')}<div>${o.namaAnggota ? '<b>' + esc(o.namaAnggota) + '</b> · ' : ''}${esc(u.hariDari(j.tanggal))}, ${u.tgl(j.tanggal)} · ${esc(j.shift)} ${u.jamTeks(j.jam_mulai)}–${u.jamTeks(j.jam_selesai)}</div></div>
+        <div class="field"><span class="label">Pilih cara mengganti ronda</span><div class="daftar">${pilihan.map((x, i) => `<label class="pilihan ${i === 0 ? 'aktif' : ''}" style="align-items:flex-start">
+          <input class="sr" type="radio" name="opsi" value="${x[0]}" ${i === 0 ? 'checked' : ''}>${ico(x[1])}<span><b>${esc(x[2])}</b><br><small class="muted" style="font-weight:400">${esc(x[3])}</small></span></label>`).join('')}</div></div>
+        <div data-untuk="Perwakilan" class="form"><div class="field"><label for="bhN">Nama perwakilan</label><input class="input" id="bhN" name="perwakilan_nama" placeholder="Contoh: Rian (anak)"></div>
+          <div class="field"><label for="bhH">HP perwakilan (opsional)</label><input class="input" id="bhH" name="perwakilan_hp" inputmode="tel"></div></div>
+        <div data-untuk="Joki" class="form hidden"><div class="field"><label for="bhI">Imbalan untuk joki (opsional)</label><input class="input" id="bhI" name="imbalan" placeholder="Contoh: Rp50.000 atau rokok + kopi"></div></div>
+        <div data-untuk="Konsumsi" class="form hidden"><div class="field"><label for="bhK">Konsumsi yang dibawa</label><input class="input" id="bhK" name="konsumsi" placeholder="Contoh: gorengan 30 + kopi 1 termos"></div></div>
+        <div data-untuk="Denda" class="hidden"><div class="pita awas">${ico('money')}<div>Serahkan <b>${denda}</b> ke koordinator/bendahara. Setelah diterima, koordinator menandai lunas dan uangnya tercatat di kas.</div></div></div>
+        <div class="field"><label for="bhA">Alasan</label><input class="input" id="bhA" name="alasan" placeholder="Contoh: sakit, ada acara keluarga"></div></form>`,
+      kaki: '<button class="btn btn-garis" data-tutup>Batal</button><button class="btn btn-primer" data-kirim>Kirim</button>',
+      setelah(el, lapis) {
+        const f = el.querySelector('form');
+        const ubah = () => {
+          const v = (f.querySelector('[name=opsi]:checked') || {}).value;
+          $$('.pilihan', f).forEach((p) => p.classList.toggle('aktif', p.querySelector('input').checked));
+          $$('[data-untuk]', f).forEach((d) => d.classList.toggle('hidden', d.dataset.untuk !== v));
+        };
+        $$('[name=opsi]', f).forEach((i) => i.addEventListener('change', ubah));
+        el.querySelector('[data-kirim]').onclick = (e) => App.sibuk(e.currentTarget, async () => {
+          const d = App.bacaForm(f);
+          const r = await App.api('berhalanganAjukan', Object.assign({ jadwal_id: j.id, user_id: o.userId || '' }, d));
+          if (r.success) { App.toast(r.message, 'sukses', 4500); App.lembar.tutup(lapis); if (o.selesai) o.selesai(); }
+        });
+      }
+    });
+  };
+  A.berhalangan = (el) => {
+    const j = ((App.state.riwayat || {}).jadwal || []).find((x) => x.id === el.dataset.id); if (!j) return;
+    App.formBerhalangan({ jadwal: j, selesai: async () => { await muatRiwayat(); App.muatPublik({ diam: true, paksa: true }); App.segarkan(); } });
+  };
+  A.batalBh = async (el) => {
+    if (!(await App.konfirmasi({ judul: 'Batalkan berhalangan?', teks: 'Anda kembali terjadwal ronda pada tanggal tersebut.', ya: 'Batalkan pengajuan' }))) return;
+    const r = await App.api('berhalanganBatal', { id: el.dataset.id });
+    if (r.success) { App.toast(r.message, 'sukses'); await muatRiwayat(); App.muatPublik({ diam: true, paksa: true }); App.segarkan(); }
+  };
+
+  // ───────── PAPAN JOKI (publik) ─────────
+  H.joki = {
+    fitur: 'joki_publik',
+    render() {
+      const list = App.pub().joki || [];
+      const me = saya();
+      return App.kerangka({ judul: 'Joki Ronda', nav: 'joki',
+        isi: `<p class="muted">Anggota yang berhalangan mencari pengganti. Ambil alih bila Anda bisa ronda di jadwal itu; jangan lupa absen QR di pos.</p>
+          <div class="daftar">${list.map((x) => `<div class="kartu" style="display:grid;gap:8px">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h3 style="font-size:16px">${esc(u.hariDari(x.tanggal))}, ${u.tgl(x.tanggal)}</h3>
+              <p class="mono muted kecil">${esc(App.namaKelompok(x.kelompok_id))} · ${esc(x.shift)} · ${u.jamTeks(x.jam_mulai)}–${u.jamTeks(x.jam_selesai)} ${esc(App.zona())}</p></div>
+              ${x.imbalan ? `<span class="badge aksen">${esc(x.imbalan)}</span>` : ''}</div>
+            <p>Menggantikan <b>${esc(x.nama)}</b>${x.alasan ? ' — ' + esc(x.alasan) : ''}</p>
+            ${me && App.auth.level() >= 2 ? (x.user_id === me.id ? '<span class="badge">Permintaan Anda</span>' : `<button class="btn btn-aksen" data-act="ambilJoki" data-id="${esc(x.id)}" data-n="${esc(x.nama)}">${ico('hand')} Saya ambil alih</button>`)
+              : `<a class="btn btn-garis" href="#/masuk">Masuk untuk mengambil alih</a>`}</div>`).join('') || u.kosong('Belum ada permintaan joki. Semua anggota siap ronda.', 'swap')}</div>` });
+    }
+  };
+  A.ambilJoki = async (el) => {
+    if (!(await App.konfirmasi({ judul: 'Jadi joki?', teks: 'Anda akan menggantikan ' + esc(el.dataset.n) + ' dan wajib ronda serta absen di jadwal tersebut.', ya: 'Ya, saya ambil alih' }))) return;
+    const r = await App.api('jokiAmbil', { id: el.dataset.id });
+    if (r.success) { App.toast(r.message, 'sukses', 5000); App.state.riwayat = null; App.muatPublik({ diam: true, paksa: true }); }
   };
 
   // ───────── LAINNYA (semua menu) ─────────

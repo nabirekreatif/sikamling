@@ -54,6 +54,8 @@ const SKEMA = {
   Warga: ['id', 'nama_kk', 'no_rumah_lapak', 'rt_rw_blok', 'hp', 'iuran_bulanan', 'status', 'is_demo'],
   Iuran: ['id', 'warga_id', 'periode', 'jumlah', 'tgl_bayar', 'dicatat_oleh', 'kas_id', 'is_demo'],
   Kas: ['id', 'tanggal', 'tipe', 'kategori', 'jumlah', 'keterangan', 'bukti_url', 'dicatat_oleh', 'dibuat', 'is_demo'],
+  Berhalangan: ['id', 'jadwal_id', 'user_id', 'opsi', 'perwakilan_nama', 'perwakilan_hp', 'imbalan', 'konsumsi', 'alasan', 'status', 'joki_id',
+    'kas_id', 'diputus_oleh', 'dibuat', 'diperbarui', 'is_demo'],
   Log: ['waktu', 'user_id', 'aksi', 'detail']
 };
 
@@ -62,7 +64,7 @@ const SKEMA = {
 const FITUR_BAWAAN = {
   jadwal: true, absen: true, story: true, lapor: true, sos: true, info: true, darurat: true, pesan: true,
   inventaris: true, iuran: true, kas: true, rekap: true, tukar: true, daftar_warga: true,
-  kas_publik: true, laporan_publik: true, piket_publik: true
+  kas_publik: true, laporan_publik: true, piket_publik: true, berhalangan: true, joki_publik: true
 };
 const MENU_BAWAAN = [
   { id: 'jadwal', label: 'Jadwal', ikon: 'calendar', aktif: true },
@@ -76,12 +78,13 @@ const MENU_BAWAAN = [
   { id: 'piket', label: 'Piket', ikon: 'police', aktif: true },
   { id: 'laporan', label: 'Kejadian', ikon: 'list', aktif: true },
   { id: 'pesan', label: 'Pesan', ikon: 'chat', aktif: true },
-  { id: 'inventaris', label: 'Inventaris', ikon: 'inventory', aktif: true }
+  { id: 'inventaris', label: 'Inventaris', ikon: 'inventory', aktif: true },
+  { id: 'joki', label: 'Joki Ronda', ikon: 'swap', aktif: true }
 ];
 const PENGATURAN_BAWAAN = {
   nama_app: 'SiKamling',
-  nama_pos: 'Pos Kamling Pasar Baru',
-  wilayah: 'Pasar Baru, Nabire',
+  nama_pos: 'Pos Kamling Pasar Oyehe',
+  wilayah: 'Pasar Oyehe, Nabire',
   tagline: 'Situasi wilayah terpantau aman',
   istilah_ketua: 'Ketua Pasar',
   istilah_unit: 'Lapak',
@@ -94,10 +97,10 @@ const PENGATURAN_BAWAAN = {
   menu_items: JSON.stringify(MENU_BAWAAN),
   nav_items: JSON.stringify(['beranda', 'jadwal', 'sos', 'info', 'akun']),
   toleransi_menit: '15',
-  radius_m: '150',
+  radius_m: '200',
   wajib_gps: '1',
-  pos_lat: '',
-  pos_lng: '',
+  pos_lat: '-3.358712',
+  pos_lng: '135.502266',
   kode_qr: '',
   status_manual: '',
   status_alasan: '',
@@ -108,7 +111,11 @@ const PENGATURAN_BAWAAN = {
   hp_koordinator: '',
   wa_grup: '',
   iuran_default: '20000',
-  cache_segar_detik: '120'
+  cache_segar_detik: '120',
+  jam_mulai: '22:00',
+  jam_selesai: '05:00',
+  denda_ronda: '100000',
+  contoh_konsumsi: 'Gorengan, kopi atau teh, air mineral'
 };
 const KUNCI_RAHASIA = ['kode_qr']; // tidak dikirim ke publik
 
@@ -120,10 +127,11 @@ const IZIN = {
   updateLaporan: 2, sosUpdate: 2, inventarisList: 2, pinjamBarang: 2, kembalikanBarang: 2, daftarPetugas: 2,
   adminData: 3, simpan: 3, hapus: 3, jadwalBuat: 3, absenStatus: 3, tukarPutus: 3, storyTampil: 3, iuranSet: 3,
   rekap: 3, resetPwUser: 3, qrPerbarui: 3, posLokasi: 3, statusPos: 3,
+  berhalanganAjukan: 2, berhalanganBatal: 2, jokiAmbil: 2, berhalanganPutus: 3, imporAnggota: 3, jamRonda: 3,
   pengaturanSimpan: 4
 };
 // Aksi yang tetap boleh walau pengguna wajib ganti password dulu (SOS selalu boleh demi keselamatan)
-const AKSI_SAAT_WAJIB_GANTI = ['me', 'gantiPassword', 'denyut', 'kirimSos'];
+const AKSI_SAAT_WAJIB_GANTI = ['me', 'gantiPassword', 'denyut', 'kirimSos', 'sosUpdate'];
 
 // Tabel yang bisa disimpan/hapus lewat aksi umum "simpan"/"hapus" (Koordinator ke atas)
 const TABEL = {
@@ -231,6 +239,12 @@ function jalankan_(aksi, d, s) {
     case 'posLokasi': return posLokasi_(d, s);
     case 'statusPos': return statusPos_(d, s);
     case 'pengaturanSimpan': return pengaturanSimpan_(d, s);
+    case 'berhalanganAjukan': return berhalanganAjukan_(d, s);
+    case 'berhalanganBatal': return berhalanganBatal_(d, s);
+    case 'jokiAmbil': return jokiAmbil_(d, s);
+    case 'berhalanganPutus': return berhalanganPutus_(d, s);
+    case 'imporAnggota': return imporAnggota_(d, s);
+    case 'jamRonda': return jamRonda_(d, s);
   }
   return { success: false, message: 'Aksi tidak dikenal.' };
 }
@@ -263,7 +277,12 @@ var _SS = null;
 function ss_() {
   if (_SS) return _SS;
   const id = prop_('SPREADSHEET_ID');
-  _SS = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  if (id) { try { _SS = SpreadsheetApp.openById(id); return _SS; } catch (e) { /* spreadsheet terhapus: cari/buat lagi */ } }
+  // Skrip yang dibuat dari Google Sheet (Ekstensi → Apps Script) punya spreadsheet aktif
+  _SS = SpreadsheetApp.getActiveSpreadsheet();
+  // Skrip berdiri sendiri (dibuat dari script.google.com): buat spreadsheet database otomatis
+  if (!_SS) _SS = SpreadsheetApp.create('SiKamling Database');
+  setProp_('SPREADSHEET_ID', _SS.getId());
   return _SS;
 }
 
@@ -323,6 +342,7 @@ function norm_(v) {
 }
 
 function tambah_(nama, obj) {
+  delete _MEMO.__bh;
   const sh = sh_(nama);
   const h = header_(nama);
   const baris = h.map(function (k) { return obj[k] === undefined || obj[k] === null ? '' : String(obj[k]); });
@@ -347,6 +367,7 @@ function cari_(nama, id) {
 }
 
 function ubah_(nama, id, patch) {
+  delete _MEMO.__bh;
   const row = cari_(nama, id);
   if (!row) throw Galat_('Data tidak ditemukan. Muat ulang halaman.');
   const sh = sh_(nama);
@@ -358,6 +379,7 @@ function ubah_(nama, id, patch) {
 }
 
 function hapusBaris_(nama, id) {
+  delete _MEMO.__bh;
   const row = cari_(nama, id);
   if (!row) return false;
   sh_(nama).deleteRow(row._r);
@@ -499,6 +521,8 @@ function cekToken_(token) {
 function level_(peran) { return PERAN[peran] || 0; }
 function perluGantiPw_(u) { return u.wajib_ganti_pw === '1' && pengaturan_().wajib_ganti_pw === '1'; }
 
+function namaKunci_(n) { return String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
 function normHp_(hp) {
   let h = String(hp || '').replace(/[^0-9]/g, '');
   if (h.indexOf('62') === 0) h = '0' + h.slice(2);
@@ -528,9 +552,11 @@ function login_(b) {
 
   const hp = normHp_(idMasuk);
   const users = baca_('Users');
-  let cocok = users.filter(function (u) { return hp.length >= 8 && normHp_(u.hp) === hp; });
-  if (!cocok.length) cocok = users.filter(function (u) { return String(u.nama).trim().toLowerCase() === idMasuk.toLowerCase(); });
-  if (cocok.length > 1) return { success: false, message: 'Ada lebih dari satu akun dengan nama itu. Masuk memakai nomor HP.' };
+  // Bisa masuk dengan: kode anggota (mis. A06), nomor HP, atau nama (spasi/tanda baca/huruf besar diabaikan)
+  let cocok = users.filter(function (u) { return String(u.id).toLowerCase() === idMasuk.toLowerCase(); });
+  if (!cocok.length) cocok = users.filter(function (u) { return hp.length >= 8 && normHp_(u.hp) === hp; });
+  if (!cocok.length) cocok = users.filter(function (u) { return namaKunci_(u.nama) === namaKunci_(idMasuk); });
+  if (cocok.length > 1) return { success: false, message: 'Ada lebih dari satu akun dengan nama itu. Masuk memakai kode anggota (mis. A06) atau nomor HP.' };
   const u = cocok[0];
   const hashUji = hashPw_(pw, u ? u.salt : 'garam-palsu'); // tetap dihitung agar waktu respons tidak membocorkan akun
   if (!u || hashUji !== u.password_hash) {
@@ -622,13 +648,17 @@ function roster_(j) {
     if (t.jadwal_asal_id === j.id) { hapusDari_(ids, t.pemohon_id); tambahKe_(ids, t.pengganti_id); }
     if (t.jadwal_tukar_id && t.jadwal_tukar_id === j.id) { hapusDari_(ids, t.pengganti_id); tambahKe_(ids, t.pemohon_id); }
   });
+  // Joki yang sudah mengambil alih menggantikan anggota yang berhalangan
+  baca_('Berhalangan').forEach(function (b) {
+    if (b.jadwal_id === j.id && b.opsi === 'Joki' && b.status === 'Diambil' && b.joki_id) { hapusDari_(ids, b.user_id); tambahKe_(ids, b.joki_id); }
+  });
   return ids;
 }
 function hapusDari_(a, v) { const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); }
 function tambahKe_(a, v) { if (v && a.indexOf(v) < 0) a.push(v); }
 
 /** Buat jadwal otomatis dari pola mingguan (dipanggil saat jadwal belum ada). */
-function buatDariPola_(dari, sampai) {
+function buatDariPola_(dari, sampai, tandaDemo) {
   const pola = baca_('PolaJadwal');
   if (!pola.length) return 0;
   const ada = {};
@@ -642,7 +672,7 @@ function buatDariPola_(dari, sampai) {
       const k = t + '|' + p.kelompok_id + '|' + p.shift;
       if (ada[k]) return;
       ada[k] = 1;
-      baru.push({ id: id_('j'), tanggal: t, kelompok_id: p.kelompok_id, shift: p.shift, jam_mulai: p.jam_mulai, jam_selesai: p.jam_selesai, catatan: '', is_demo: p.is_demo });
+      baru.push({ id: id_('j'), tanggal: t, kelompok_id: p.kelompok_id, shift: p.shift, jam_mulai: p.jam_mulai, jam_selesai: p.jam_selesai, catatan: '', is_demo: tandaDemo ? '1' : p.is_demo });
     });
     t = tambahHari_(t, 1);
   }
@@ -690,9 +720,37 @@ function statusAbsen_(j, uid, absenPeta, now) {
   const a = absenPeta[j.id + '|' + uid];
   if (a && a.status) return a.status;
   const r = rentang_(j);
+  const b = petaBerhalangan_()[j.id + '|' + uid];
+  if (b) {
+    if (b.opsi === 'Perwakilan') return 'Diwakili';
+    if (b.opsi === 'Konsumsi') return 'Konsumsi';
+    if (b.opsi === 'Denda') return b.status === 'Lunas' ? 'Denda' : 'Belum bayar denda';
+    if (b.opsi === 'Joki' && b.status === 'Cari Joki' && (now || Date.now()) <= r.selesai) return 'Cari joki';
+  }
   if ((now || Date.now()) > r.selesai) return 'Alpa';
   return 'Belum hadir';
 }
+/** Berhalangan yang masih berlaku, per "jadwal|anggota". */
+function petaBerhalangan_() {
+  if (_MEMO.__bh) return _MEMO.__bh;
+  const p = {};
+  baca_('Berhalangan').forEach(function (b) { if (b.status !== 'Dibatalkan' && b.status !== 'Ditolak') p[b.jadwal_id + '|' + b.user_id] = b; });
+  _MEMO.__bh = p;
+  return p;
+}
+/** Keterangan singkat untuk ditampilkan di samping nama petugas. */
+function ketPetugas_(j, uid) {
+  const b = petaBerhalangan_()[j.id + '|' + uid];
+  if (b) {
+    if (b.opsi === 'Perwakilan') return 'Diwakili ' + b.perwakilan_nama;
+    if (b.opsi === 'Konsumsi') return 'Ganti konsumsi: ' + b.konsumsi;
+    if (b.opsi === 'Denda') return b.status === 'Lunas' ? 'Denda lunas' : 'Denda belum dibayar';
+    if (b.opsi === 'Joki' && b.status === 'Cari Joki') return 'Mencari joki';
+  }
+  const jk = baca_('Berhalangan').filter(function (x) { return x.jadwal_id === j.id && x.joki_id === uid && x.status === 'Diambil'; })[0];
+  return jk ? 'Joki menggantikan ' + namaUser_(jk.user_id) : '';
+}
+
 function petaAbsen_() {
   const p = {};
   baca_('Absensi').forEach(function (a) { p[a.jadwal_id + '|' + a.user_id] = a; });
@@ -742,7 +800,7 @@ function susunPublik_() {
       id: j.id, tanggal: j.tanggal, kelompok_id: j.kelompok_id, shift: j.shift, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai, catatan: j.catatan,
       petugas: ros.map(function (uid) {
         const a = peta[j.id + '|' + uid];
-        return { id: uid, status: statusAbsen_(j, uid, peta, now), masuk: a ? a.masuk_waktu : '', keluar: a ? a.keluar_waktu : '', terlambat: a ? a.menit_terlambat : '' };
+        return { id: uid, status: statusAbsen_(j, uid, peta, now), masuk: a ? a.masuk_waktu : '', keluar: a ? a.keluar_waktu : '', terlambat: a ? a.menit_terlambat : '', ket: ketPetugas_(j, uid) };
       })
     };
   });
@@ -790,9 +848,20 @@ function susunPublik_() {
     kas = { saldo: saldo, masuk: masuk, keluar: keluar, bulan: bulanIni };
   }
 
+  const joki = fitur.berhalangan && fitur.joki_publik ? baca_('Berhalangan').filter(function (b) {
+    if (b.opsi !== 'Joki' || b.status !== 'Cari Joki') return false;
+    const j = cari_('Jadwal', b.jadwal_id);
+    return j && rentang_(j).selesai > now;
+  }).map(function (b) {
+    const j = cari_('Jadwal', b.jadwal_id);
+    return { id: b.id, jadwal_id: j.id, tanggal: j.tanggal, shift: j.shift, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai, kelompok_id: j.kelompok_id,
+      user_id: b.user_id, nama: namaUser_(b.user_id), imbalan: b.imbalan, alasan: b.alasan, dibuat: b.dibuat };
+  }).sort(function (a, b) { return (a.tanggal + a.jam_mulai).localeCompare(b.tanggal + b.jam_mulai); }) : [];
+
   return {
     versi: versi_(),
     waktu: nowIso,
+    joki: joki,
     hariIni: hariIni,
     pengaturan: pub,
     fitur: fitur,
@@ -839,10 +908,12 @@ function denyut_(d, s) {
     hasil.pesanTerakhir = pesan.reduce(function (m, p) { return p.waktu > m ? p.waktu : m; }, '');
     hasil.tugas = baca_('Laporan').filter(function (l) { return l.petugas_id === s.id && (l.status === 'Baru' || l.status === 'Diproses'); }).length;
     hasil.tukarMasuk = baca_('TukarJadwal').filter(function (t) { return t.pengganti_id === s.id && t.status === 'Menunggu Rekan'; }).length;
+    hasil.jokiDiambil = baca_('Berhalangan').filter(function (b) { return b.user_id === s.id && b.status === 'Diambil' && b.diperbarui >= new Date(Date.now() - 86400000).toISOString(); }).length;
   }
   if (lv >= 3) {
     hasil.laporanBaru = baca_('Laporan').filter(function (l) { return l.status === 'Baru'; }).length;
     hasil.tukarMenunggu = baca_('TukarJadwal').filter(function (t) { return t.status === 'Menunggu Koordinator'; }).length;
+    hasil.berhalanganMenunggu = baca_('Berhalangan').filter(function (b) { return b.status === 'Menunggu Bayar' || b.status === 'Menunggu'; }).length;
     hasil.wargaMenunggu = baca_('Users').filter(function (u) { return u.status === 'Menunggu'; }).length;
   }
   return { success: true, data: hasil };
@@ -1173,7 +1244,7 @@ function riwayatSaya_(s) {
     .map(function (j) {
       const a = peta[j.id + '|' + s.id] || {};
       return { id: j.id, tanggal: j.tanggal, shift: j.shift, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai, kelompok_id: j.kelompok_id,
-        status: statusAbsen_(j, s.id, peta, now), masuk: a.masuk_waktu || '', keluar: a.keluar_waktu || '', terlambat: a.menit_terlambat || '' };
+        status: statusAbsen_(j, s.id, peta, now), masuk: a.masuk_waktu || '', keluar: a.keluar_waktu || '', terlambat: a.menit_terlambat || '', ket: ketPetugas_(j, s.id) };
     });
   const tukar = baca_('TukarJadwal').filter(function (t) { return t.pemohon_id === s.id || t.pengganti_id === s.id; })
     .sort(function (a, b) { return b.waktu.localeCompare(a.waktu); }).slice(0, 30)
@@ -1191,7 +1262,12 @@ function riwayatSaya_(s) {
   const saya = jadwal.filter(function (j) { return j.tanggal <= hariIni; });
   const rekap = { hadir: 0, terlambat: 0, izin: 0, alpa: 0 };
   saya.forEach(function (j) { const k = String(j.status).toLowerCase(); if (rekap[k] !== undefined) rekap[k]++; });
-  return { success: true, data: { jadwal: jadwal, tukar: tukar, tugas: tugas, pinjam: pinjam, rekap: rekap, jadwalSaatIni: (jadwalSaya_(s) || {}).id || '' } };
+  const bh = baca_('Berhalangan').filter(function (b) { return (b.user_id === s.id || b.joki_id === s.id) && b.status !== 'Dibatalkan'; })
+    .sort(function (a, b) { return String(b.dibuat).localeCompare(String(a.dibuat)); }).slice(0, 30)
+    .map(function (b) { const j = cari_('Jadwal', b.jadwal_id) || {}; const o = bersih_(b);
+      o.tanggal = j.tanggal || ''; o.jam = (j.jam_mulai || '') + '–' + (j.jam_selesai || ''); o.saya_joki = b.joki_id === s.id;
+      o.nama = namaUser_(b.user_id); o.joki = b.joki_id ? namaUser_(b.joki_id) : ''; return o; });
+  return { success: true, data: { jadwal: jadwal, tukar: tukar, tugas: tugas, pinjam: pinjam, rekap: rekap, berhalangan: bh, jadwalSaatIni: (jadwalSaya_(s) || {}).id || '' } };
 }
 
 function bersih_(r) { const o = {}; Object.keys(r).forEach(function (k) { if (k !== '_r' && k !== 'password_hash' && k !== 'salt') o[k] = r[k]; }); return o; }
@@ -1288,7 +1364,7 @@ function adminData_(s) {
         o.petugas = roster_(j).map(function (uid) {
           const a = peta[j.id + '|' + uid] || {};
           return { id: uid, status: statusAbsen_(j, uid, peta, now), masuk: a.masuk_waktu || '', keluar: a.keluar_waktu || '',
-            terlambat: a.menit_terlambat || '', foto: a.masuk_foto || '', catatan: a.catatan || '' };
+            terlambat: a.menit_terlambat || '', foto: a.masuk_foto || '', catatan: a.catatan || '', ket: ketPetugas_(j, uid) };
         });
         return o;
       }),
@@ -1303,6 +1379,7 @@ function adminData_(s) {
       warga: baca_('Warga').map(bersih_),
       iuran: baca_('Iuran').map(bersih_),
       kas: baca_('Kas').map(bersih_),
+      berhalangan: baca_('Berhalangan').map(bersih_).sort(function (a, b) { return String(b.dibuat).localeCompare(String(a.dibuat)); }),
       demo: ['Users', 'Laporan', 'Kas'].some(function (n) { return baca_(n).some(function (r) { return r.is_demo === '1'; }); })
     }
   };
@@ -1370,13 +1447,13 @@ function simpanUser_(row, lama, s) {
   if (lama) hasil = ubah_('Users', lama.id, row);
   else {
     const salt = Utilities.getUuid();
-    row.id = id_('u'); row.salt = salt; row.password_hash = hashPw_(PW_BAWAAN, salt);
+    row.id = row.kelompok_id ? kodeBaru_(row.kelompok_id) : id_('u'); row.salt = salt; row.password_hash = hashPw_(PW_BAWAAN, salt);
     row.wajib_ganti_pw = '1'; row.sesi_ver = '0'; row.dibuat = new Date().toISOString();
     if (!row.status) row.status = 'Aktif';
     hasil = tambah_('Users', row);
   }
   catatLog_(s, 'simpan Users', hasil.id);
-  return { success: true, data: bersih_(hasil), message: lama ? 'Data anggota tersimpan.' : 'Akun dibuat. Password awal 12345.' };
+  return { success: true, data: bersih_(hasil), message: lama ? 'Data anggota tersimpan.' : 'Akun dibuat. Kode masuk ' + hasil.id + ', password awal 12345.' };
 }
 
 function hapusUmum_(d, s) {
@@ -1447,24 +1524,26 @@ function rekap_(d) {
   const story = baca_('Story');
   const perAnggota = {};
   const ronda = jadwal.map(function (j) {
-    const c = { Hadir: 0, Terlambat: 0, Izin: 0, Alpa: 0, 'Belum hadir': 0 };
+    const c = { Hadir: 0, Terlambat: 0, Izin: 0, Alpa: 0, 'Belum hadir': 0, Diwakili: 0, Konsumsi: 0, Denda: 0, 'Belum bayar denda': 0, 'Cari joki': 0 };
     roster_(j).forEach(function (uid) {
       const st = statusAbsen_(j, uid, peta, now);
       c[st] = (c[st] || 0) + 1;
-      if (!perAnggota[uid]) perAnggota[uid] = { jadwal: 0, Hadir: 0, Terlambat: 0, Izin: 0, Alpa: 0, menit: 0 };
+      if (!perAnggota[uid]) perAnggota[uid] = { jadwal: 0, Hadir: 0, Terlambat: 0, Izin: 0, Alpa: 0, Diwakili: 0, Konsumsi: 0, Denda: 0, 'Belum bayar denda': 0, 'Cari joki': 0, menit: 0 };
       if (st !== 'Belum hadir') { perAnggota[uid].jadwal++; perAnggota[uid][st]++; }
       const a = peta[j.id + '|' + uid];
       if (a && a.menit_terlambat) perAnggota[uid].menit += Number(a.menit_terlambat) || 0;
     });
     return { tanggal: j.tanggal, kelompok: kel[j.kelompok_id] || '-', shift: j.shift, jam: j.jam_mulai + '–' + j.jam_selesai,
       petugas: roster_(j).length, hadir: c.Hadir, terlambat: c.Terlambat, izin: c.Izin, alpa: c.Alpa,
+      berhalangan: c.Diwakili + c.Konsumsi + c.Denda + c['Belum bayar denda'],
       story: story.filter(function (x) { return x.jadwal_id === j.id; }).length };
   });
   const absensi = Object.keys(perAnggota).map(function (uid) {
     const u = cari_('Users', uid) || {}; const p = perAnggota[uid];
     const hadirTot = p.Hadir + p.Terlambat;
     return { nama: u.nama || '-', kelompok: kel[u.kelompok_id] || '-', jadwal: p.jadwal, hadir: p.Hadir, terlambat: p.Terlambat,
-      menit_terlambat: p.menit, izin: p.Izin, alpa: p.Alpa, persen: p.jadwal ? Math.round(hadirTot * 100 / p.jadwal) : 0 };
+      menit_terlambat: p.menit, izin: p.Izin, alpa: p.Alpa, diwakili: p.Diwakili, konsumsi: p.Konsumsi, denda: p.Denda + p['Belum bayar denda'],
+      persen: p.jadwal ? Math.round(hadirTot * 100 / p.jadwal) : 0 };
   }).sort(function (a, b) { return a.nama.localeCompare(b.nama); });
   const diBulan = function (iso) { return iso && tglLokal_(Date.parse(iso)).slice(0, 7) === bulan; };
   const kejadian = baca_('Laporan').filter(function (l) { return diBulan(l.waktu_kejadian); })
@@ -1491,10 +1570,219 @@ function rekap_(d) {
     const i = lunas[w.id];
     return { nama: w.nama_kk, unit: w.no_rumah_lapak, status: i ? 'Lunas' : 'Belum', jumlah: i ? Number(i.jumlah) : 0, tanggal: i ? i.tgl_bayar : '' };
   });
+  const bhList = baca_('Berhalangan').filter(function (b) { const j = cari_('Jadwal', b.jadwal_id); return j && j.tanggal.slice(0, 7) === bulan; })
+    .map(function (b) { const j = cari_('Jadwal', b.jadwal_id); return { tanggal: j.tanggal, regu: kel[j.kelompok_id] || '-', nama: namaUser_(b.user_id), opsi: b.opsi,
+      rincian: b.opsi === 'Perwakilan' ? b.perwakilan_nama : b.opsi === 'Konsumsi' ? b.konsumsi : b.opsi === 'Joki' ? (b.joki_id ? 'Joki: ' + namaUser_(b.joki_id) : 'Belum ada joki') + (b.imbalan ? ' · ' + b.imbalan : '') : 'Rp ' + (b.status === 'Lunas' ? 'lunas' : 'belum lunas'),
+      status: b.status }; }).sort(function (a, b) { return a.tanggal.localeCompare(b.tanggal); });
   return { success: true, data: {
+    berhalangan: bhList,
     bulan: bulan, ronda: ronda, absensi: absensi, kejadian: kejadian, tindakLanjut: tindak, sos: sos, iuran: iuran,
     kas: { saldoAwal: saldoAwal, masuk: masuk, keluar: keluar, saldoAkhir: saldoAwal + masuk - keluar, transaksi: kasBulan }
   } };
+}
+
+
+// ───────────────────────── BERHALANGAN: perwakilan, denda, joki, konsumsi ─────────────────────────
+const OPSI_BH = { Perwakilan: 'Disetujui', Denda: 'Menunggu Bayar', Joki: 'Cari Joki', Konsumsi: 'Menunggu' };
+
+function berhalanganAjukan_(d, s) {
+  pastikanFitur_('berhalangan');
+  const j = cari_('Jadwal', d.jadwal_id);
+  if (!j) throw Galat_('Jadwal tidak ditemukan.');
+  const koord = level_(s.peran) >= 3;
+  const uid = koord && d.user_id ? String(d.user_id) : s.id;
+  if (roster_(j).indexOf(uid) < 0) throw Galat_('Anggota ini tidak bertugas di jadwal itu.');
+  if (Date.now() > rentang_(j).selesai) throw Galat_('Jadwal ini sudah selesai.');
+  const opsi = String(d.opsi || '');
+  if (!OPSI_BH[opsi]) throw Galat_('Pilih cara mengganti ronda.');
+  if (opsi === 'Joki' && !fitur_().joki_publik) throw Galat_('Papan joki sedang dimatikan admin.');
+  if (petaBerhalangan_()[j.id + '|' + uid]) throw Galat_('Sudah ada pengajuan berhalangan untuk jadwal ini.');
+  const a = baca_('Absensi').filter(function (x) { return x.jadwal_id === j.id && x.user_id === uid && x.masuk_waktu; })[0];
+  if (a) throw Galat_('Anggota ini sudah check-in di jadwal tersebut.');
+  const row = { id: id_('b'), jadwal_id: j.id, user_id: uid, opsi: opsi, alasan: String(d.alasan || '').slice(0, 200), status: OPSI_BH[opsi],
+    dibuat: new Date().toISOString(), diperbarui: new Date().toISOString(), diputus_oleh: koord && uid !== s.id ? s.id : '' };
+  if (opsi === 'Perwakilan') {
+    row.perwakilan_nama = String(d.perwakilan_nama || '').trim().slice(0, 60);
+    row.perwakilan_hp = normHp_(d.perwakilan_hp);
+    if (row.perwakilan_nama.length < 3) throw Galat_('Tulis nama perwakilan yang akan datang.');
+  }
+  if (opsi === 'Konsumsi') {
+    row.konsumsi = String(d.konsumsi || '').trim().slice(0, 160);
+    if (row.konsumsi.length < 3) throw Galat_('Tulis konsumsi yang akan dibawa, mis. gorengan 20 + kopi 1 termos.');
+  }
+  if (opsi === 'Joki') row.imbalan = String(d.imbalan || '').trim().slice(0, 80);
+  tambah_('Berhalangan', row);
+  if (koord && opsi === 'Denda' && d.langsungLunas) berhalanganPutus_({ id: row.id, aksi: 'lunas' }, s);
+  catatLog_(s, 'berhalangan', j.id + ' ' + uid + ' ' + opsi);
+  const pesan = {
+    Perwakilan: 'Tercatat: Anda diwakili ' + row.perwakilan_nama + '.',
+    Denda: 'Tercatat. Bayar denda ' + rupiah_(pengaturan_().denda_ronda) + ' ke koordinator/bendahara agar masuk kas.',
+    Joki: 'Permintaan joki tampil di halaman publik. Anda dikabari bila ada yang mengambil alih.',
+    Konsumsi: 'Tercatat. Serahkan konsumsi ke regu yang bertugas; koordinator akan menandai diterima.'
+  }[opsi];
+  return { success: true, data: { id: row.id }, message: pesan };
+}
+
+function berhalanganBatal_(d, s) {
+  const b = cari_('Berhalangan', d.id);
+  if (!b) throw Galat_('Data tidak ditemukan.');
+  const koord = level_(s.peran) >= 3;
+  if (!koord && b.user_id !== s.id) throw Galat_('Bukan pengajuan Anda.');
+  if (!koord && (b.status === 'Lunas' || b.status === 'Diambil' || b.status === 'Diterima')) throw Galat_('Sudah diproses. Hubungi koordinator untuk membatalkan.');
+  if (b.kas_id) hapusBaris_('Kas', b.kas_id);
+  ubah_('Berhalangan', b.id, { status: 'Dibatalkan', kas_id: '', diperbarui: new Date().toISOString(), diputus_oleh: s.id });
+  catatLog_(s, 'berhalanganBatal', b.id);
+  return { success: true, message: 'Pengajuan berhalangan dibatalkan. Anda kembali terjadwal ronda.' };
+}
+
+function jokiAmbil_(d, s) {
+  pastikanFitur_('joki_publik');
+  const b = cari_('Berhalangan', d.id);
+  if (!b || b.opsi !== 'Joki') throw Galat_('Permintaan joki tidak ditemukan.');
+  if (b.status !== 'Cari Joki') throw Galat_('Maaf, permintaan ini sudah diambil orang lain.');
+  if (b.user_id === s.id) throw Galat_('Ini permintaan Anda sendiri.');
+  const j = cari_('Jadwal', b.jadwal_id);
+  if (!j || Date.now() > rentang_(j).selesai) throw Galat_('Jadwal ini sudah lewat.');
+  if (roster_(j).indexOf(s.id) >= 0) throw Galat_('Anda sudah bertugas di jadwal yang sama.');
+  ubah_('Berhalangan', b.id, { status: 'Diambil', joki_id: s.id, diperbarui: new Date().toISOString() });
+  catatLog_(s, 'jokiAmbil', b.id);
+  return { success: true, message: 'Anda menjadi joki untuk ' + namaUser_(b.user_id) + ' pada ' + NAMA_HARI[hariKe_(j.tanggal)] + ' ' + j.tanggal + ' ' + j.jam_mulai + '. Jangan lupa absen QR di pos.' };
+}
+
+function berhalanganPutus_(d, s) {
+  const b = cari_('Berhalangan', d.id);
+  if (!b) throw Galat_('Data tidak ditemukan.');
+  const aksi = String(d.aksi || '');
+  const kini = new Date().toISOString();
+  if (aksi === 'lunas') {
+    if (b.opsi !== 'Denda') throw Galat_('Hanya untuk denda.');
+    if (b.status === 'Lunas') return { success: true, message: 'Sudah lunas.' };
+    const j = cari_('Jadwal', b.jadwal_id) || {};
+    const jumlah = Number(String(d.jumlah || pengaturan_().denda_ronda || 100000).replace(/[^\d]/g, '')) || 0;
+    const kas = tambah_('Kas', { id: id_('k'), tanggal: tglLokal_(Date.now()), tipe: 'Masuk', kategori: 'Denda Ronda', jumlah: jumlah,
+      keterangan: 'Denda ronda ' + namaUser_(b.user_id) + ' (' + (j.tanggal || '') + ')', dicatat_oleh: s.id, dibuat: kini });
+    ubah_('Berhalangan', b.id, { status: 'Lunas', kas_id: kas.id, diputus_oleh: s.id, diperbarui: kini });
+    return { success: true, message: 'Denda ' + rupiah_(jumlah) + ' lunas dan masuk kas.' };
+  }
+  if (aksi === 'diterima') {
+    if (b.opsi !== 'Konsumsi') throw Galat_('Hanya untuk konsumsi.');
+    ubah_('Berhalangan', b.id, { status: 'Diterima', diputus_oleh: s.id, diperbarui: kini });
+    return { success: true, message: 'Konsumsi ditandai sudah diterima.' };
+  }
+  if (aksi === 'setujui') {
+    ubah_('Berhalangan', b.id, { status: OPSI_BH[b.opsi] === 'Disetujui' ? 'Disetujui' : b.status, diputus_oleh: s.id, diperbarui: kini });
+    return { success: true, message: 'Disetujui.' };
+  }
+  if (aksi === 'tolak') return berhalanganBatal_(d, s);
+  throw Galat_('Aksi tidak dikenal.');
+}
+
+function rupiah_(n) { return 'Rp' + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+
+// ───────────────────────── ANGGOTA: kode, impor massal, jam ronda ─────────────────────────
+/** Kode anggota otomatis dari huruf regu: "Regu B" → B29 (nomor berikutnya). */
+function kodeBaru_(kelompokId) {
+  const k = cari_('Kelompok', kelompokId);
+  const m = k ? String(k.nama).trim().match(/([A-Za-z0-9])$/) : null;
+  const awal = m ? m[1].toUpperCase() : 'P';
+  let maks = 0;
+  baca_('Users').forEach(function (u) { const x = String(u.id).match(new RegExp('^' + awal + '(\\d+)$')); if (x) maks = Math.max(maks, Number(x[1])); });
+  return awal + dua_(maks + 1);
+}
+
+function imporAnggota_(d, s) {
+  const k = cari_('Kelompok', d.kelompok_id);
+  if (!k) throw Galat_('Pilih regu tujuan.');
+  const nama = (Array.isArray(d.nama) ? d.nama : String(d.nama || '').split(/\r?\n/))
+    .map(function (n) { return String(n).replace(/^\s*\d+[.)]\s*/, '').replace(/\s+/g, ' ').trim(); }).filter(function (n) { return n.length >= 2; });
+  if (!nama.length) throw Galat_('Tempel daftar nama, satu nama per baris.');
+  if (nama.length > 100) throw Galat_('Maksimal 100 nama sekali impor.');
+  const salt = Utilities.getUuid(), hash = hashPw_(PW_BAWAAN, salt), kini = new Date().toISOString();
+  const baru = [];
+  nama.forEach(function (n) {
+    const id = kodeBaru_(k.id);
+    const row = { id: id, nama: n.slice(0, 60), hp: '', password_hash: hash, salt: salt, peran: 'petugas', jabatan: 'Anggota Ronda', status: 'Aktif',
+      kelompok_id: k.id, wajib_ganti_pw: '1', sesi_ver: '0', dibuat: kini };
+    tambah_('Users', row); baru.push(id);
+  });
+  catatLog_(s, 'imporAnggota', k.nama + ' ' + baru.length);
+  return { success: true, data: { kode: baru }, message: baru.length + ' anggota ditambahkan ke ' + k.nama + ' (kode ' + baru[0] + '–' + baru[baru.length - 1] + ', password 12345).' };
+}
+
+function jamRonda_(d, s) {
+  const m = String(d.mulai || ''), e = String(d.selesai || '');
+  if (!/^\d{2}:\d{2}$/.test(m) || !/^\d{2}:\d{2}$/.test(e)) throw Galat_('Format jam HH:MM, contoh 22:00.');
+  const sh = sh_('PolaJadwal'), h = header_('PolaJadwal');
+  baca_('PolaJadwal').forEach(function (p) { ubah_('PolaJadwal', p.id, { jam_mulai: m, jam_selesai: e }); });
+  let n = 0;
+  if (d.terapkan) {
+    const now = Date.now();
+    baca_('Jadwal').forEach(function (j) { if (rentang_(j).mulai > now) { ubah_('Jadwal', j.id, { jam_mulai: m, jam_selesai: e }); n++; } });
+  }
+  setPengaturan_({ jam_mulai: m, jam_selesai: e });
+  catatLog_(s, 'jamRonda', m + '-' + e);
+  return { success: true, message: 'Jam ronda menjadi ' + m + '–' + e + (d.terapkan ? '. ' + n + ' jadwal mendatang ikut diperbarui.' : '.') };
+}
+
+
+// ───────────────────────── DATA ASLI: ANGGOTA RONDA PASAR OYEHE ─────────────────────────
+// Disalin dari daftar piket (7 regu). Hari jaga awal: Regu A = Senin 7 Des 2026, lalu B Selasa … G Minggu.
+// Semua bisa diubah/dihapus dari Dasbor (Anggota, Regu & Pola). Kode anggota = kode masuk (mis. A06).
+const DATA_OYEHE = {
+  A: { hari: 'Senin', nama: ['Fahri Cell (Faisal)', 'Makassar Cell', 'Hasar (Es Buah)', 'Yaya (Matahari) / yang ditunjuk', 'Toko Normal', 'Los C 21 (Sakaria)',
+    'Los C 22 (Runding)', 'Los D 11 (Yusuf)', 'Tullah', 'Andi Sol', 'Bos Rudy', 'Adella', 'Emi', 'H. Issa', 'H. Rahman Penjahit', 'Los C 1 (Lukman)',
+    'Los C 2 (Angga)', 'Lahara', 'Om Rahman Surabaya Indah', 'Arifin Buton', 'Pakde Mie Ayam (Citra Abadi)', 'Bapak Nurul', 'Toko Jaya Mulya', 'Bondan',
+    'Los E 6', 'Rusli'] },
+  B: { hari: 'Selasa', nama: ['Los A 11', 'Pakde Soto', 'Tiar', 'H. Alam (Toko Fajar)', 'Toko Jawaro / H. Hajje', 'Los D 16 (Arifin)', 'Los C 31 (Sutriadi / Edi)',
+    'Toko Rajawali / Los D 13', 'Los E 4 / E 5 (Ardi)', 'Rizky (Lapto)', 'Ustad Rifki', 'Iwan D 10', 'Timmang', 'Umar (Los C 17)', 'H. Munar (Planet Cell) Los A 1',
+    'Haeril (Toko Emas Kota Bali)', 'Los C 3 (Kaspan)', 'Los C 4 (H. Sujarman)', 'Los D 2 (Ruslan)', 'Los D 3 (Laramadan)', 'Amiruddin (Kaki Lima)',
+    'Pakde Darmanto', 'Anca (Faisya Cell)', 'Kota Bali (Daniel)', 'Los A 8', 'Pandi', 'Akbar', 'La Acini'] },
+  C: { hari: 'Rabu', nama: ['Anto (Mutiara)', 'Genggong', 'Rustan (Azka Jaya)', 'Agus Damai', 'Galuh (Nirwana)', 'Los C 36 (H. Sutrisno)', 'H. Suhadi', 'Mas Harun',
+    'Bapak Fatur', 'Toko Emas Sinar', 'Mama Ari', 'Los A 9', 'Mutiara Rezki', 'Toko Ridho', 'Mama Herman', 'Mutiara Jaya', 'Los C 9 (La Ode)', 'Latif (Kaki Lima)',
+    'Rianto (Kaki Lima)', 'Los C 30 (H. Sua) / Tk. Kami', 'Bapak La Rudi', 'Mutiara Indah', 'Lahalipa (Bapak Rindi)', 'Toko Setia', 'Los A 7'] },
+  D: { hari: 'Kamis', nama: ['Hamka', 'Babbu', 'Ilham Cell', 'Yogi', 'Basri', 'Pakde Sol Bambang', 'Jay Service HP', 'Anwar', 'H. Taufik', 'Uppi Service Jam',
+    'H. Akke / Nabila Kids', 'Toko Emas Purnama', 'Tk. Beringin', 'Landasong', 'Aso Service HP', 'Rahmat Cell', 'Sukri Service Jam', 'Dian Ceng', 'Mas Solihin',
+    'Ipul', 'Arief Baharuddin', 'Ebo', 'Rusdy (Cudi)', 'Fitra Baharuddin', 'Rosidi Terminal', 'Bapak Alif', 'La Raja'] },
+  E: { hari: 'Jumat', nama: ['H. Sudirman', 'Nasrul', 'Munir', 'H. Mursalim', 'Toko Raski', 'Toko Noneta', 'Los C 37 (Sutarman)', 'Los D 15 (Irfan)', 'Andika (HP)',
+    'Delavida', 'Los C 40', 'Mitra MG', 'Warsidi', 'Tk. Wika Setia', 'Los A 3 (H. Jamal)', 'Los A 6 (Evi Tailor)', 'Om Wardi (Sol Sepatu)', 'Los C 13 (Sayudi)',
+    'Los C 14 (Amar / Asmaun)', 'Los D 5 (Rustam)', 'Upick (Jam)', 'Sarman', 'H. Muhajirin', 'Los C 20 (H. Mappe)', 'Bapak Liang', 'Bapak Ridwan', 'Los C 33',
+    'Tk. Restu Ibu'] },
+  F: { hari: 'Sabtu', nama: ['Sahar (Bapa Fadhil)', 'Toko Purnama 1', 'Abbas', 'Anci / Arya', 'Om Musa', 'H. Sarro', 'Los C 28 (Irianto Mansyur)', 'Los D 14 (Firman)',
+    'H. Rosidi', 'Iwan Pisang Ijo', 'H. Daus', 'Bapa Novi', 'Los C 8', 'Tk. H. Rahim', 'Bapak Fairus', 'Aldi', 'Sultan', 'Toko Dunia Mode (Awaluddin)',
+    'H. Nursaid (Toko Rajawali)', 'La Ijadi', 'Bahar Elektronik Lorong 2', 'Los C 11 (Baim)', 'Abbas (2)', 'Nasa (Aqila Cell)', 'Basori', 'H. Unding B7',
+    'Sofyan C34-C35', 'Mas Dani'] },
+  G: { hari: 'Minggu', nama: ['H. Daeng Azis', 'Adi (Om Kumis)', 'Hasrul (Counter)', 'Toni (Penjual Bakso)', 'Cikal', 'H. Sahar Es Buah', 'H. Mayyu', 'Lestari Papua',
+    'Los C 29 (H. Hasbul)', 'Los C 26 (Eda)', 'Los D 12 (Yasser)', 'Mas Renaldi', 'Nasti', 'Rahman (Los C 15)', 'Los E 3 (Ani)', 'Wawan Elektronik', 'H. Dodi',
+    'Fajar', 'Los D 8 (Herman / Adam)', 'Los D 7 (Bapak Nazar)', 'Los C 5 (Daus)', 'Los C 7 (Wawan)', 'H. Doris', 'Los D 6 (Syaiful)', 'Los D 4',
+    'H. Laudus (Los C 24)', 'Hj. Nurwati (Los C 16)', 'Los A 4 (Taskiyah Cell)'] }
+};
+const LOKASI_OYEHE = { lat: '-3.358712', lng: '135.502266' }; // Plus Code JGR2+GW6 Pasar Oyehe, Nabire
+
+/** Masukkan regu A–G, 190 anggota, dan pola jaga Senin–Minggu. Aman diulang (data yang sudah ada tidak digandakan). */
+function imporDataOyehe_() {
+  _MEMO = {};
+  const set = pengaturan_();
+  const mulai = set.jam_mulai || '22:00', selesai = set.jam_selesai || '05:00';
+  const adaKel = {}; baca_('Kelompok').forEach(function (k) { adaKel[k.id] = 1; });
+  const adaUser = {}; baca_('Users').forEach(function (u) { adaUser[u.id] = 1; });
+  const adaPola = {}; baca_('PolaJadwal').forEach(function (p) { adaPola[p.hari + '|' + p.kelompok_id] = 1; });
+  const warna = { A: '#0F2D52', B: '#C2410C', C: '#15803D', D: '#7C3AED', E: '#B45309', F: '#0E7490', G: '#BE123C' };
+  const salt = Utilities.getUuid(), hash = hashPw_(PW_BAWAAN, salt), kini = new Date().toISOString();
+  const kel = [], users = [], pola = [];
+  Object.keys(DATA_OYEHE).forEach(function (h) {
+    const r = DATA_OYEHE[h], kid = 'k' + h;
+    if (!adaKel[kid]) kel.push({ id: kid, nama: 'Regu ' + h, warna: warna[h], catatan: 'Jaga tiap ' + r.hari });
+    r.nama.forEach(function (n, i) {
+      const id = h + dua_(i + 1);
+      if (!adaUser[id]) users.push({ id: id, nama: n, hp: '', password_hash: hash, salt: salt, peran: 'petugas', jabatan: 'Anggota Ronda', status: 'Aktif',
+        kelompok_id: kid, alamat: '', rt_rw_blok: 'Pasar Oyehe', wajib_ganti_pw: '1', sesi_ver: '0', dibuat: kini });
+    });
+    if (!adaPola[r.hari + '|' + kid]) pola.push({ id: id_('pj'), hari: r.hari, kelompok_id: kid, shift: 'Ronda Malam', jam_mulai: mulai, jam_selesai: selesai });
+  });
+  tambahBanyak_('Kelompok', kel);
+  tambahBanyak_('Users', users);
+  tambahBanyak_('PolaJadwal', pola);
+  return { regu: kel.length, anggota: users.length, pola: pola.length };
 }
 
 // ==================================================================
@@ -1516,7 +1804,12 @@ function setupAppEnvironment() {
   Object.keys(PENGATURAN_BAWAAN).forEach(function (k) { if (!ada[k]) isi[k] = PENGATURAN_BAWAAN[k]; });
   if (!ada.kode_qr) isi.kode_qr = kodeAcak_(6);
   if (Object.keys(isi).length) setPengaturan_(isi);
-
+  // Versi lama memakai contoh "Pasar Baru": ganti ke Pasar Oyehe bila belum diubah admin
+  const lamaSet = pengaturan_();
+  if (lamaSet.nama_pos === 'Pos Kamling Pasar Baru') setPengaturan_({ nama_pos: PENGATURAN_BAWAAN.nama_pos, wilayah: PENGATURAN_BAWAAN.wilayah });
+  if (!lamaSet.pos_lat) setPengaturan_({ pos_lat: LOKASI_OYEHE.lat, pos_lng: LOKASI_OYEHE.lng });
+  const imp = imporDataOyehe_();
+  daruratBawaan_();
   rahasiaSesi_();
   folderInduk_();
   ['Story', 'Laporan', 'Absensi', 'Anggota', 'Inventaris', 'BuktiKas', 'Logo', 'Info'].forEach(function (n) { folder_(n); });
@@ -1532,8 +1825,40 @@ function setupAppEnvironment() {
   if (!baca_('Users').some(function (u) { return u.is_demo === '1'; }) && !prop_('DEMO_DIHAPUS')) isiDataContoh_();
   naikVersi_();
   CacheService.getScriptCache().removeAll(['pub_' + versi_()]);
-  Logger.log('✅ Setup SiKamling selesai.' + pesan + '\nSpreadsheet: ' + ss.getUrl());
+  Logger.log('✅ Setup SiKamling selesai.' + pesan + '\nData Pasar Oyehe: ' + imp.regu + ' regu, ' + imp.anggota + ' anggota, ' + imp.pola + ' pola jaga baru.' +
+    '\nAnggota masuk dengan KODE (mis. A01) + password 12345.\nDatabase (Google Sheet): ' + ss.getUrl());
   return 'ok';
+}
+
+function daruratBawaan_() {
+  if (baca_('Darurat').length) return;
+  tambahBanyak_('Darurat', [['Darurat Umum (gratis)', '112', 'life'], ['Polisi', '110', 'police'], ['Pemadam Kebakaran', '113', 'fire'],
+    ['Ambulans / Gawat Darurat', '119', 'medical'], ['SAR / Basarnas', '115', 'life'], ['PLN Gangguan', '123', 'bolt']]
+    .map(function (x, i) { return { id: id_('d'), nama: x[0], nomor: x[1], ikon: x[2], urutan: String(i + 1), aktif: '1' }; }));
+}
+
+/**
+ * SUDAH PERNAH SETUP VERSI LAMA? Jalankan fungsi ini sekali.
+ * Menghapus data contoh lama (Regu A–F "Pasar Baru"), memasang 190 anggota asli Pasar Oyehe (Regu A–G),
+ * pola jaga Senin–Minggu 22.00–05.00, lokasi pos Pasar Oyehe, lalu memuat data contoh baru.
+ * Data yang Anda isi sendiri (bukan contoh) tidak dihapus.
+ */
+function pasangDataPasarOyehe() {
+  ss_(); Object.keys(SKEMA).forEach(function (n) { sh_(n); });
+  hapusDataContoh(true);
+  _MEMO = {};
+  const set = pengaturan_(), ubah = { pos_lat: LOKASI_OYEHE.lat, pos_lng: LOKASI_OYEHE.lng };
+  if (!set.nama_pos || set.nama_pos === 'Pos Kamling Pasar Baru') { ubah.nama_pos = PENGATURAN_BAWAAN.nama_pos; ubah.wilayah = PENGATURAN_BAWAAN.wilayah; }
+  if (set.radius_m === '150') ubah.radius_m = '200';
+  ['jam_mulai', 'jam_selesai', 'denda_ronda', 'contoh_konsumsi'].forEach(function (k) { if (!set[k] || set[k] === PENGATURAN_BAWAAN[k]) ubah[k] = PENGATURAN_BAWAAN[k]; });
+  setPengaturan_(ubah);
+  const imp = imporDataOyehe_();
+  daruratBawaan_();
+  PropertiesService.getScriptProperties().deleteProperty('DEMO_DIHAPUS');
+  isiDataContoh_();
+  naikVersi_();
+  Logger.log('✅ Data Pasar Oyehe terpasang: ' + imp.regu + ' regu, ' + imp.anggota + ' anggota, ' + imp.pola + ' pola jaga baru.\n' +
+    'Anggota masuk dengan KODE (A01–G28) + password 12345.\nData contoh baru dimuat; hapus dengan hapusDataContoh bila sudah siap dipakai.');
 }
 
 /** Lupa password Super Admin? Jalankan fungsi ini, lalu baca password baru di Eksekusi → Log. */
@@ -1596,37 +1921,20 @@ function isiDataContoh_() {
   const ava = function (n) { return 'https://i.pravatar.cc/240?img=' + n; };
   const foto = function (seed) { return 'https://picsum.photos/seed/' + seed + '/720/960'; };
 
-  const warnaRegu = ['#0F2D52', '#C2410C', '#15803D', '#7C3AED', '#B45309', '#0E7490'];
-  const kel = 'ABCDEF'.split('').map(function (h, i) { return { id: 'k' + h, nama: 'Regu ' + h, warna: warnaRegu[i], catatan: '', is_demo: D }; });
-  const nama = ['Budi Santoso', 'Dimas Pratama', 'Hendra Wijaya', 'Suryo Hadi', 'Yohanis Rumbewas', 'Agus Salim', 'Markus Wenda', 'Rudi Hartono',
-    'Fransiskus Mote', 'Joko Susilo', 'Petrus Kogoya', 'Andi Saputra', 'Yusuf Rahman', 'Daniel Tabuni', 'Eko Prasetyo', 'Herman Yikwa',
-    'Samuel Pigai', 'Bambang Irawan', 'Imanuel Douw', 'Wahyu Nugroho', 'Lukas Gobai', 'Arif Hidayat', 'Stefanus Tebai', 'Ridwan Saleh'];
-  const users = [{ id: 'uKoor', nama: 'Pak Agus Koordinator', hp: '081200000001', peran: 'koordinator', jabatan: 'Koordinator Ronda', kelompok_id: '', foto: ava(12) },
-    { id: 'uWarga', nama: 'Ibu Maria Warga', hp: '081200000099', peran: 'warga', jabatan: 'Pedagang', kelompok_id: '', foto: ava(47), alamat: 'Lapak B-12' }];
-  nama.forEach(function (n, i) {
-    const k = kel[Math.floor(i / 4)];
-    users.push({ id: 'uP' + (i + 1), nama: n, hp: '0812000001' + dua_(i + 1), peran: 'petugas', jabatan: i % 4 === 0 ? 'Ketua Regu' : 'Petugas Ronda',
-      kelompok_id: k.id, foto: i % 4 === 3 ? '' : ava(51 + i), alamat: 'Blok ' + 'ABCDEF'.charAt(i % 6) + '-' + (i + 3) });
-    if (i % 4 === 0) k.ketua_id = 'uP' + (i + 1);
-  });
-  tambahBanyak_('Kelompok', kel);
-  tambahBanyak_('Users', users.map(function (u) {
-    return Object.assign({ password_hash: hash, salt: salt, status: 'Aktif', wajib_ganti_pw: '0', sesi_ver: '0', dibuat: new Date(now).toISOString(),
-      rt_rw_blok: 'Pasar Baru', kontak_darurat_nama: 'Keluarga', kontak_darurat_hp: '081299990000', is_demo: D }, u);
-  }));
-
-  // Pola mingguan: 3 shift per hari, regu bergiliran (tiap regu ±3–4 kali seminggu)
-  const shift = [['Shift Siang', '08:00', '16:00'], ['Shift Sore', '16:00', '22:00'], ['Shift Malam', '22:00', '04:00']];
-  const pola = [];
-  NAMA_HARI.forEach(function (h, d) {
-    shift.forEach(function (sf, i) {
-      pola.push({ id: id_('pj'), hari: h, kelompok_id: kel[(d * 3 + i) % 6].id, shift: sf[0], jam_mulai: sf[1], jam_selesai: sf[2], is_demo: D });
-    });
-  });
-  tambahBanyak_('PolaJadwal', pola);
-  buatDariPola_(tambahHari_(hariIni, -14), tambahHari_(hariIni, 13));
+  // Akun contoh (koordinator & warga). Anggota ronda memakai data asli Pasar Oyehe (A01–G28).
+  if (!cari_('Kelompok', 'kA')) imporDataOyehe_();
   _MEMO = {};
-
+  tambahBanyak_('Users', [
+    { id: 'uKoor', nama: 'Pak Agus Koordinator', hp: '081200000001', peran: 'koordinator', jabatan: 'Koordinator Ronda', foto: ava(12) },
+    { id: 'uWarga', nama: 'Ibu Maria Warga', hp: '081200000099', peran: 'warga', jabatan: 'Pedagang', foto: ava(47), alamat: 'Lapak B-12' }
+  ].map(function (u) {
+    return Object.assign({ password_hash: hash, salt: salt, status: 'Aktif', wajib_ganti_pw: '0', sesi_ver: '0', dibuat: new Date(now).toISOString(),
+      rt_rw_blok: 'Pasar Oyehe', kontak_darurat_nama: 'Keluarga', kontak_darurat_hp: '081299990000', is_demo: D }, u);
+  }));
+  // Jadwal 14 hari ke belakang (contoh) + 14 hari ke depan (asli, dari pola)
+  buatDariPola_(tambahHari_(hariIni, -14), tambahHari_(hariIni, -1), true);
+  buatDariPola_(hariIni, tambahHari_(hariIni, 13));
+  _MEMO = {};
   // Absensi contoh untuk shift yang sudah lewat + shift berjalan
   const absen = [];
   const jadwal = baca_('Jadwal');
@@ -1660,31 +1968,31 @@ function isiDataContoh_() {
 
   // Laporan
   const L = [
-    ['Orang Mencurigakan', 'Dua orang mondar-mandir di parkiran motor sambil memeriksa jok.', 'Parkiran motor timur', 'Selesai', 'uP2'],
-    ['Pencurian/Kehilangan', 'Timbangan lapak sayur hilang saat ditinggal sholat.', 'Lapak B-07', 'Diproses', 'uP10'],
-    ['Keributan', 'Cekcok antar pembeli soal tempat parkir.', 'Gerbang utama', 'Selesai', 'uP3'],
-    ['Kebakaran', 'Korsleting listrik kecil di kios pulsa, sudah dipadamkan APAR.', 'Kios C-03', 'Selesai', 'uP17'],
-    ['Kecelakaan', 'Motor terpeleset di jalan basah depan pasar ikan.', 'Depan pasar ikan', 'Diproses', 'uP18'],
+    ['Orang Mencurigakan', 'Dua orang mondar-mandir di parkiran motor sambil memeriksa jok.', 'Parkiran motor timur', 'Selesai', 'A02'],
+    ['Pencurian/Kehilangan', 'Timbangan lapak sayur hilang saat ditinggal sholat.', 'Lapak B-07', 'Diproses', 'B10'],
+    ['Keributan', 'Cekcok antar pembeli soal tempat parkir.', 'Gerbang utama', 'Selesai', 'A03'],
+    ['Kebakaran', 'Korsleting listrik kecil di kios pulsa, sudah dipadamkan APAR.', 'Kios C-03', 'Selesai', 'C17'],
+    ['Kecelakaan', 'Motor terpeleset di jalan basah depan pasar ikan.', 'Depan pasar ikan', 'Diproses', 'C18'],
     ['Gangguan Lainnya', 'Lampu jalan Blok C padam, lorong gelap.', 'Lorong Blok C', 'Baru', ''],
     ['Laporan Cepat', 'Ada anjing liar agresif dekat lapak daging.', 'Lapak daging', 'Baru', ''],
-    ['Orang Mencurigakan', 'Mobil boks parkir lama tanpa sopir.', 'Jalan belakang pasar', 'Ditolak', 'uP4']
+    ['Orang Mencurigakan', 'Mobil boks parkir lama tanpa sopir.', 'Jalan belakang pasar', 'Ditolak', 'A04']
   ];
   const lap = [], log = [];
   L.forEach(function (x, i) {
     const t = new Date(now - (i * 2 + 1) * 86400000 / 2).toISOString();
     const id = 'Ldemo' + i;
     lap.push({ id: id, jenis: x[0], keterangan: x[1], media_url: i < 3 ? foto('lapor' + i) : '', media_tipe: i < 3 ? 'foto' : '', lat: '', lng: '', lokasi_teks: x[2],
-      waktu_kejadian: t, pelapor_id: i % 2 ? 'uWarga' : 'uP' + (i + 5), status: x[3], petugas_id: x[4], dibuat: t, diperbarui: t, is_demo: D });
-    log.push({ id: id_('g'), laporan_id: id, waktu: t, user_id: i % 2 ? 'uWarga' : 'uP' + (i + 5), aksi: 'Laporan dibuat', catatan: '', is_demo: D });
-    if (x[4]) log.push({ id: id_('g'), laporan_id: id, waktu: new Date(Date.parse(t) + 600000).toISOString(), user_id: 'uKoor', aksi: 'Ditugaskan ke ' + (users.filter(function (u) { return u.id === x[4]; })[0] || {}).nama, catatan: '', is_demo: D });
+      waktu_kejadian: t, pelapor_id: i % 2 ? 'uWarga' : 'B0' + (i + 1), status: x[3], petugas_id: x[4], dibuat: t, diperbarui: t, is_demo: D });
+    log.push({ id: id_('g'), laporan_id: id, waktu: t, user_id: i % 2 ? 'uWarga' : 'B0' + (i + 1), aksi: 'Laporan dibuat', catatan: '', is_demo: D });
+    if (x[4]) log.push({ id: id_('g'), laporan_id: id, waktu: new Date(Date.parse(t) + 600000).toISOString(), user_id: 'uKoor', aksi: 'Ditugaskan ke ' + namaUser_(x[4]), catatan: '', is_demo: D });
     if (x[3] === 'Selesai') log.push({ id: id_('g'), laporan_id: id, waktu: new Date(Date.parse(t) + 3600000).toISOString(), user_id: x[4], aksi: 'Status → Selesai', catatan: 'Sudah ditangani di lokasi.', is_demo: D });
   });
   tambahBanyak_('Laporan', lap);
   tambahBanyak_('LaporanLog', log);
 
   tambahBanyak_('SOS', [
-    { id: id_('S'), user_id: 'uWarga', jenis: 'Medis', waktu: new Date(now - 5 * 86400000).toISOString(), status: 'Selesai', ditangani_oleh: 'uP1', waktu_tangani: new Date(now - 5 * 86400000 + 300000).toISOString(), catatan: 'Pedagang pingsan, dibawa ke puskesmas.', is_demo: D },
-    { id: id_('S'), user_id: 'uP12', jenis: 'Kejahatan', waktu: new Date(now - 9 * 86400000).toISOString(), status: 'Palsu', ditangani_oleh: 'uKoor', waktu_tangani: new Date(now - 9 * 86400000 + 120000).toISOString(), catatan: 'Tidak sengaja tertekan.', is_demo: D }
+    { id: id_('S'), user_id: 'uWarga', jenis: 'Medis', waktu: new Date(now - 5 * 86400000).toISOString(), status: 'Selesai', ditangani_oleh: 'A01', waktu_tangani: new Date(now - 5 * 86400000 + 300000).toISOString(), catatan: 'Pedagang pingsan, dibawa ke puskesmas.', is_demo: D },
+    { id: id_('S'), user_id: 'B12', jenis: 'Kejahatan', waktu: new Date(now - 9 * 86400000).toISOString(), status: 'Palsu', ditangani_oleh: 'uKoor', waktu_tangani: new Date(now - 9 * 86400000 + 120000).toISOString(), catatan: 'Tidak sengaja tertekan.', is_demo: D }
   ]);
 
   tambahBanyak_('Pengumuman', [
@@ -1695,19 +2003,14 @@ function isiDataContoh_() {
     { id: id_('i'), kategori: 'Info Keamanan', judul: 'Simpan nomor darurat di HP Anda', isi: 'Buka menu Darurat di aplikasi ini, ketuk nomor untuk langsung menelepon.', penting: '0', penulis_id: 'uKoor', dibuat: new Date(now - 4 * 86400000).toISOString() }
   ].map(function (x) { x.gambar = ''; x.is_demo = D; return x; }));
 
-  tambahBanyak_('Darurat', [
-    ['Polisi', '110', 'police'], ['Pemadam Kebakaran', '113', 'fire'], ['Ambulans / Gawat Darurat', '119', 'medical'], ['Koordinator Ronda', '081200000001', 'person'],
-    ['Polsek Terdekat', '0984000000', 'police'], ['PLN Gangguan', '123', 'bolt'], ['Puskesmas', '0984000001', 'medical'], ['SAR / Basarnas', '115', 'life']
-  ].map(function (x, i) { return { id: id_('d'), nama: x[0], nomor: x[1], ikon: x[2], urutan: String(i + 1), aktif: '1', is_demo: D }; }));
-
   tambahBanyak_('Inventaris', [
     ['Senter LED', 'Penerangan', 8, 'Baik'], ['HT Baofeng', 'Komunikasi', 6, 'Baik'], ['Jas Hujan', 'Perlengkapan', 10, 'Baik'], ['Kotak P3K', 'Kesehatan', 2, 'Baik'],
     ['Motor Patroli', 'Kendaraan', 1, 'Rusak Ringan'], ['Buku Inventaris', 'Administrasi', 1, 'Baik'], ['Pentungan', 'Perlengkapan', 6, 'Baik'],
     ['Peluit', 'Perlengkapan', 12, 'Baik'], ['APAR 3 kg', 'Keselamatan', 3, 'Baik'], ['Rompi Reflektor', 'Perlengkapan', 10, 'Baik']
   ].map(function (x, i) { return { id: 'bdemo' + i, nama: x[0], kategori: x[1], jumlah: String(x[2]), kondisi: x[3], foto: '', lokasi: 'Pos Utama', catatan: '', is_demo: D }; }));
   tambahBanyak_('Peminjaman', [
-    { id: id_('m'), barang_id: 'bdemo1', peminjam_id: 'uP1', jumlah: '2', waktu_pinjam: new Date(now - 3 * 3600000).toISOString(), is_demo: D },
-    { id: id_('m'), barang_id: 'bdemo0', peminjam_id: 'uP2', jumlah: '1', waktu_pinjam: new Date(now - 2 * 86400000).toISOString(), waktu_kembali: new Date(now - 2 * 86400000 + 6 * 3600000).toISOString(), kondisi_kembali: 'Baik', is_demo: D }
+    { id: id_('m'), barang_id: 'bdemo1', peminjam_id: 'A01', jumlah: '2', waktu_pinjam: new Date(now - 3 * 3600000).toISOString(), is_demo: D },
+    { id: id_('m'), barang_id: 'bdemo0', peminjam_id: 'A02', jumlah: '1', waktu_pinjam: new Date(now - 2 * 86400000).toISOString(), waktu_kembali: new Date(now - 2 * 86400000 + 6 * 3600000).toISOString(), kondisi_kembali: 'Baik', is_demo: D }
   ]);
 
   // Warga & iuran 3 bulan
@@ -1737,10 +2040,27 @@ function isiDataContoh_() {
 
   tambahBanyak_('Pesan', [
     ['umum', 'uKoor', 'Selamat malam rekan-rekan. Malam ini fokus patroli parkiran timur ya.'],
-    ['umum', 'uP1', 'Siap, Pak. Regu A sudah di pos.'],
-    ['k-kA', 'uP2', 'HT nomor 3 baterainya lemah, tolong dicas.'],
-    ['umum', 'uP9', 'Regu B besok siap.']
+    ['umum', 'A01', 'Siap, Pak. Regu A sudah di pos.'],
+    ['k-kA', 'A02', 'HT nomor 3 baterainya lemah, tolong dicas.'],
+    ['umum', 'B09', 'Regu B besok siap.']
   ].map(function (x, i) { return { id: id_('p'), ruang: x[0], user_id: x[1], isi: x[2], waktu: new Date(now - (4 - i) * 1800000).toISOString(), is_demo: D }; }));
+
+  // Contoh berhalangan: joki dicari, diwakili, denda, konsumsi (pada jadwal mendatang)
+  _MEMO = {};
+  const depan = baca_('Jadwal').filter(function (j) { return rentang_(j).mulai > now; }).sort(function (a, b) { return rentang_(a).mulai - rentang_(b).mulai; });
+  const bh = [];
+  depan.slice(0, 4).forEach(function (j, i) {
+    const ros = roster_(j);
+    if (ros.length < 6) return;
+    const contoh = [
+      { opsi: 'Joki', user_id: ros[2], status: 'Cari Joki', imbalan: 'Rp50.000 + kopi', alasan: 'Antar keluarga berobat ke Jayapura' },
+      { opsi: 'Perwakilan', user_id: ros[3], status: 'Disetujui', perwakilan_nama: 'Anak saya (Rian)', alasan: 'Ada acara keluarga' },
+      { opsi: 'Denda', user_id: ros[4], status: 'Menunggu Bayar', alasan: 'Sakit' },
+      { opsi: 'Konsumsi', user_id: ros[5], status: 'Menunggu', konsumsi: 'Gorengan 30 biji + kopi 1 termos', alasan: 'Jaga toko sampai malam' }
+    ][i];
+    if (contoh) bh.push(Object.assign({ id: id_('b'), jadwal_id: j.id, dibuat: new Date(now - 3600000).toISOString(), diperbarui: new Date(now - 3600000).toISOString(), is_demo: D }, contoh));
+  });
+  tambahBanyak_('Berhalangan', bh);
   _MEMO = {};
 }
 

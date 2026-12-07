@@ -87,7 +87,9 @@
     const m = { Hadir: ['sukses', 'check'], Terlambat: ['awas', 'schedule'], Izin: ['info', 'event'], Alpa: ['galat', 'cancel'], 'Belum hadir': ['', ''],
       Baru: ['aksen', ''], Diproses: ['info', ''], Selesai: ['sukses', ''], Ditolak: ['', ''], Aktif: ['galat', ''], Ditangani: ['awas', ''], Palsu: ['', ''],
       Disetujui: ['sukses', ''], 'Menunggu Rekan': ['awas', ''], 'Menunggu Koordinator': ['awas', ''], Menunggu: ['awas', ''], Nonaktif: ['', ''],
-      Lunas: ['sukses', ''], Belum: ['galat', ''], Baik: ['sukses', ''], 'Rusak Ringan': ['awas', ''], 'Rusak Berat': ['galat', ''], Hilang: ['galat', ''] }[st] || ['', ''];
+      Lunas: ['sukses', ''], Belum: ['galat', ''], Diwakili: ['info', 'people'], Konsumsi: ['info', 'storefront'], Denda: ['sukses', 'money'],
+      'Belum bayar denda': ['awas', 'money'], 'Cari joki': ['aksen', 'swap'], 'Cari Joki': ['aksen', 'swap'], Diambil: ['sukses', 'swap'], Diterima: ['sukses', ''],
+      'Menunggu Bayar': ['awas', ''], Dibatalkan: ['', ''], Baik: ['sukses', ''], 'Rusak Ringan': ['awas', ''], 'Rusak Berat': ['galat', ''], Hilang: ['galat', ''] }[st] || ['', ''];
     return `<span class="badge ${m[0]}">${m[1] ? u.ico(m[1]) : ''}${u.esc(st)}</span>`;
   };
 
@@ -339,7 +341,7 @@
   };
   App.jumlahNotif = function () {
     const d = App.state.denyut || {};
-    let n = (d.tugas || 0) + (d.tukarMasuk || 0) + (d.laporanBaru || 0) + (d.tukarMenunggu || 0) + (d.wargaMenunggu || 0);
+    let n = (d.tugas || 0) + (d.tukarMasuk || 0) + (d.laporanBaru || 0) + (d.tukarMenunggu || 0) + (d.wargaMenunggu || 0) + (d.jokiDiambil || 0) + (d.berhalanganMenunggu || 0);
     if (d.pesanTerakhir && d.pesanTerakhir > App.baca('lihatPesan', '')) n++;
     const lihatInfo = App.baca('lihatInfo', '');
     n += (App.pub().info || []).filter((i) => i.dibuat > lihatInfo).length;
@@ -405,10 +407,11 @@
       return new Promise((res) => {
         const inp = document.createElement('input');
         inp.type = 'file';
-        inp.accept = o.video ? 'image/*,video/*' : 'image/*';
+        inp.accept = o.hanyaVideo ? 'video/*' : o.video ? 'image/*,video/*' : 'image/*';
         if (o.capture) inp.setAttribute('capture', o.capture);
         inp.style.display = 'none';
         document.body.appendChild(inp);
+        inp.addEventListener('cancel', () => { inp.remove(); res(null); });
         inp.onchange = async () => {
           const f = inp.files && inp.files[0];
           inp.remove();
@@ -416,6 +419,28 @@
           try { res(await App.media.olah(f, o)); } catch (e) { App.toast(e.message || 'Berkas tidak bisa dibaca.', 'galat'); res(null); }
         };
         inp.click();
+      });
+    },
+    /** Lembar pilihan sumber: kamera foto, rekam video (≤15 dtk), atau galeri. */
+    sumber(o) {
+      o = o || {};
+      return new Promise((res) => {
+        let hasil = null;
+        const tombol = (k, ikon, judul, sub) => `<button type="button" class="baris" data-sumber="${k}"><span class="ikon-bulat w-primer">${u.ico(ikon)}</span><div class="tengah"><div class="judul">${judul}</div><div class="sub">${sub}</div></div></button>`;
+        App.lembar.buka({
+          judul: o.judul || 'Tambah foto/video',
+          isi: `<div class="daftar">${tombol('foto', 'camera', 'Ambil foto', 'Buka kamera HP')}${o.video ? tombol('video', 'video', 'Rekam video', 'Maksimal 15 detik') : ''}${tombol('galeri', 'image', 'Pilih dari galeri', o.video ? 'Foto atau video yang sudah ada' : 'Foto yang sudah ada')}</div>`,
+          saatTutup() { res(hasil); },
+          setelah(el, lapis) {
+            el.querySelectorAll('[data-sumber]').forEach((b) => b.addEventListener('click', async () => {
+              const k = b.dataset.sumber;
+              // input file harus diklik langsung dari ketukan pengguna (aturan browser HP)
+              const p = App.media.pilih(k === 'foto' ? { capture: o.capture || 'environment', maks: o.maks } : k === 'video' ? { video: true, hanyaVideo: true, capture: 'environment' } : { video: o.video, maks: o.maks });
+              hasil = await p;
+              App.lembar.tutup(lapis);
+            }));
+          }
+        });
       });
     },
     async olah(f, o) {
@@ -583,6 +608,7 @@
     pesan: { label: 'Pesan', ikon: 'chat', href: '#/pesan', fitur: 'pesan' },
     kas: { label: 'Kas', ikon: 'wallet', href: '#/kas', fitur: 'kas' },
     laporan: { label: 'Kejadian', ikon: 'list', href: '#/laporan', fitur: 'lapor' },
+    joki: { label: 'Joki', ikon: 'swap', href: '#/joki', fitur: 'joki_publik' },
     lainnya: { label: 'Lainnya', ikon: 'apps', href: '#/lainnya' }
   };
   App.navItems = function () {
@@ -629,9 +655,9 @@
     isi: `<div class="daftar">
       <div class="baris"><div class="tengah"><div class="judul">Super Admin</div><div class="sub">Nama: <b>admin</b> · Password: <b>admin123</b></div></div></div>
       <div class="baris"><div class="tengah"><div class="judul">Koordinator</div><div class="sub">HP: <b>081200000001</b> · Password: <b>12345</b></div></div></div>
-      <div class="baris"><div class="tengah"><div class="judul">Petugas (Budi, Regu A)</div><div class="sub">HP: <b>081200000101</b> · Password: <b>12345</b></div></div></div>
+      <div class="baris"><div class="tengah"><div class="judul">Anggota ronda (190 orang, Regu A–G)</div><div class="sub">Kode: <b>A01</b> s.d. <b>G28</b> · Password: <b>12345</b> (wajib diganti saat masuk pertama)</div></div></div>
       <div class="baris"><div class="tengah"><div class="judul">Warga</div><div class="sub">HP: <b>081200000099</b> · Password: <b>12345</b></div></div></div>
-      <p class="muted kecil">Semua petugas contoh: 0812000001<b>01</b> s.d. 0812000001<b>24</b>, password 12345. Data contoh bisa dihapus dari editor Apps Script (hapusDataContoh) saat aplikasi dipakai sungguhan.</p>
+      <p class="muted kecil">Daftar anggota adalah data asli Pasar Oyehe. Laporan, kas, story, dan akun koordinator/warga di atas hanya contoh — hapus dengan fungsi hapusDataContoh di editor Apps Script.</p>
     </div>`,
     kaki: '<a class="btn btn-primer" href="#/masuk" data-tutup>Ke halaman Masuk</a>'
   });

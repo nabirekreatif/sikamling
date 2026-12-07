@@ -146,7 +146,7 @@
     }
 
     const g = {
-      SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss },
+      SpreadsheetApp: { getActiveSpreadsheet: () => (opsi.tanpaAktif && !db.dibuat ? null : ss), openById: () => ss, create: () => { db.dibuat = true; return ss; } },
       CacheService: {
         getScriptCache: () => ({
           get(k) { const x = cache[k]; if (!x) return null; if (x.e < Date.now()) { delete cache[k]; return null; } return x.v; },
